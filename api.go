@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/term"
+	"roy-terminal/internal/term"
 )
 
 // SessionRow is intentionally narrower than a daemon pane. Never expose paths,

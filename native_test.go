@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	vt "github.com/charmbracelet/x/vt"
+	vt "roy-terminal/internal/vt"
 )
 
 func isolatedRoy(t *testing.T) string {

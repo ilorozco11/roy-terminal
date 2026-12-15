@@ -1,5 +1,11 @@
 # Roy Terminal 0.4 và Herdr: dùng được đến đâu?
 
+> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Bản Windows được biên dịch chéo và chưa ký; chưa xác nhận phiên tương tác Windows, IME hay tài khoản agent thật.
+>
+> **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
+
+> Kết quả, số đo của 0.3 nếu có bên dưới chỉ là mốc cũ, không áp dụng cho nhánh zero preview. CI bản này không xuất bản hay tải lên artifact.
+
 So sánh với **[Herdr TUI](https://herdr.dev/tui/)**, không phải Herdr App, Herdr Core hay một dự án khác có tên gần giống. Roy có bộ quản lý terminal riêng viết bằng Go. Tài liệu này mô tả hành vi của mã nguồn 0.4, không phải cam kết tương thích giao thức, phím tắt hoặc tốc độ ngang Herdr.
 
 ## Chọn đúng thao tác

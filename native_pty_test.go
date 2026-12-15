@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/term"
+	"roy-terminal/internal/term"
 )
 
 // Run only in the copied test executable spawned inside Roy's native PTY.

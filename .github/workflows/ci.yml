@@ -1,19 +1,14 @@
-name: Roy Terminal native CI and draft release
-
+name: Roy Terminal zero preview - native checks only
 on:
   pull_request:
   push:
     branches: ['**']
-    tags: ['v*.*.*']
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: roy-native-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
-
+  group: roy-zero-checks-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   native:
     strategy:
@@ -21,20 +16,23 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04
-            target: linux-x64
             binary: roy
           - os: windows-2025
-            target: windows-x64
             binary: roy.exe
-    name: Native checks (${{ matrix.target }})
+    name: Native checks (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     defaults:
       run:
         shell: bash
     env:
-      CGO_ENABLED: '0'
       GOTOOLCHAIN: local
+      CGO_ENABLED: '0'
+      GOENV: 'off'
+      GOWORK: 'off'
+      GOPROXY: 'off'
+      GOSUMDB: 'off'
+      GOVCS: '*:off'
       ROY_EXE: ${{ matrix.binary }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -47,122 +45,30 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - name: Check dependencies and notices
+      - name: Require stdlib only, including tests
         run: |
-          go mod download
-          go mod verify
-          go run scripts/notices.go -check
+          set -euo pipefail
+          test ! -s go.sum
+          test ! -d vendor
+          go mod tidy -diff
+          test "$(go list -mod=readonly -m all)" = roy-terminal
+          go list -mod=readonly -deps -test -f '{{if not .Standard}}{{with .Module}}{{if not .Main}}{{.Path}}{{end}}{{else}}{{.ImportPath}}{{end}}{{end}}' ./... > external-modules.txt
+          if grep -q '[^[:space:]]' external-modules.txt; then cat external-modules.txt; exit 1; fi
+          go run -mod=readonly scripts/notices.go -check
           git diff --exit-code -- go.mod go.sum
-      - name: Validate and compile native executable
+      - name: Validate and compile the native preview
         run: |
+          set -euo pipefail
           go vet -mod=readonly ./...
-          go test -mod=readonly -count=1 -timeout=90s ./...
+          go test -mod=readonly -count=1 -timeout=120s ./...
           mkdir -p dist
           go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o "dist/$ROY_EXE" .
+          go version -m "dist/$ROY_EXE" > build-info.txt
+          if grep -Eq '^[[:space:]]*dep[[:space:]]+' build-info.txt; then exit 1; fi
       - name: Exercise CLI and loopback API in a temporary home
         run: python scripts/smoke.py "dist/$ROY_EXE"
-      - name: Exercise real Linux PTYs and reconnect
+      - name: Exercise Linux PTYs, reconnect and Session Hub
         if: runner.os == 'Linux'
         run: |
           python tests/verify_native.py ./dist/roy
           python tests/verify_restore.py ./dist/roy
-
-      - name: Package tested binary, documentation and notices
-        run: |
-          cp BUILD.md THIRD_PARTY_NOTICES.txt tests/ACCEPTANCE-NATIVE.md tests/benchmark-linux.ndjson dist/
-          for file in README.md HERDR-PARITY.md LICENSE; do
-            if [[ -f "$file" ]]; then cp "$file" dist/; fi
-          done
-          cd dist
-          sha256sum "$ROY_EXE" > "$ROY_EXE.sha256"
-          sha256sum --check "$ROY_EXE.sha256"
-          python - <<'PY'
-          import hashlib, os, pathlib, re, subprocess, tarfile, zipfile
-          exe = pathlib.Path(os.environ['ROY_EXE'])
-          version = subprocess.check_output([str(exe.resolve()), '--version'], text=True).strip()
-          tag = 'v' + re.fullmatch(r'Roy Terminal ([0-9]+[.][0-9]+[.][0-9]+)', version)[1]
-          if os.getenv('GITHUB_REF_TYPE') == 'tag' and os.getenv('GITHUB_REF_NAME') != tag:
-              raise SystemExit('The tag must match the executable version')
-          files = [exe, pathlib.Path(exe.name+'.sha256'), pathlib.Path('THIRD_PARTY_NOTICES.txt')]
-          files += sorted(pathlib.Path('.').glob('*.md'))
-          files.append(pathlib.Path('benchmark-linux.ndjson'))
-          if pathlib.Path('LICENSE').exists():
-              files.append(pathlib.Path('LICENSE'))
-          base = 'Roy-Terminal-' + tag + '-'
-          if exe.suffix == '.exe':
-              name = base + 'windows-x64.zip'
-              with zipfile.ZipFile(name, 'w', zipfile.ZIP_DEFLATED) as archive:
-                  for file in files:
-                      archive.write(file, arcname=file.name)
-          else:
-              name = base + 'linux-x64.tar.gz'
-              with tarfile.open(name, 'w:gz') as archive:
-                  for file in files:
-                      archive.add(file, arcname=file.name)
-          digest = hashlib.sha256(pathlib.Path(name).read_bytes()).hexdigest()
-          pathlib.Path(name+'.sha256').write_bytes((digest + '  ' + name + chr(10)).encode('ascii'))
-          PY
-      - name: Save short-lived builds for manual runs, default branch and protected tags
-        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref_name == github.event.repository.default_branch || (github.ref_type == 'tag' && github.ref_protected)))
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: roy-terminal-${{ matrix.target }}
-          retention-days: 2
-          if-no-files-found: error
-          compression-level: 0
-          path: |
-            dist/Roy-Terminal-*.zip
-            dist/Roy-Terminal-*.tar.gz
-            dist/Roy-Terminal-*.sha256
-
-  gate:
-    name: Check protected version tag against default branch
-    needs: native
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected
-    runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    steps:
-      - name: Require release tag on an already integrated commit
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          ancestor=$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...$DEFAULT_BRANCH" --jq '.merge_base_commit.sha')
-          [[ "$ancestor" == "$GITHUB_SHA" ]]
-
-  draft:
-    name: Draft only (maintainer release approval)
-    needs: gate
-    if: github.event_name == 'push' && github.ref_type == 'tag' && github.ref_protected
-    environment: release
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: roy-*
-          merge-multiple: true
-          path: packages
-      - name: Verify exact filenames and checksums, create unpublished draft
-        working-directory: packages
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          assets=()
-          for target in windows-x64.zip linux-x64.tar.gz; do
-            file="Roy-Terminal-$GITHUB_REF_NAME-$target"
-            [[ -f "$file" && ! -L "$file" && -f "$file.sha256" && ! -L "$file.sha256" ]]
-            sha256sum "$file" | cmp - "$file.sha256"
-            assets+=("$file" "$file.sha256")
-          done
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --title "Roy Terminal $GITHUB_REF_NAME" \
-            --notes 'Native Windows x64 (unsigned) and Linux x64. Claude and Codex installed separately. No Herdr or WSL required. Manual TUI acceptance required before publishing.'

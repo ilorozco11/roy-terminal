@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	pty "github.com/aymanbagabas/go-pty"
-	vt "github.com/charmbracelet/x/vt"
+	pty "roy-terminal/internal/pty"
+	vt "roy-terminal/internal/vt"
 )
 
 func localExe(path string) bool {

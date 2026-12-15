@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"time"
 
-	"golang.org/x/term"
+	"roy-terminal/internal/term"
 )
 
 const version = "0.4.0"
