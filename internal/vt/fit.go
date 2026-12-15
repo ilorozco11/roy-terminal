@@ -20,7 +20,7 @@ func Fit(text string, width int) string {
 		if unicode.IsControl(r) {
 			r = '?'
 		}
-		if e.wrap && !clusterMark(r) && !e.joining() {
+		if e.wrapX != 0 && !clusterMark(r) && !e.joining() {
 			break
 		}
 		if wide(r) && !clusterMark(r) && e.X+2 > width && !e.joining() {
@@ -43,7 +43,7 @@ func Fit(text string, width int) string {
 }
 func (e *Emulator) joining() bool {
 	x := e.X - 1
-	if e.wrap {
+	if e.wrapX != 0 {
 		x++
 	}
 	if x > 0 && e.rows[e.Y][x-1].Width == 2 {

@@ -14,7 +14,7 @@ import time
 def smoke(exe, home):
     key = secrets.token_urlsafe(32)
     env = dict(os.environ, HOME=home, USERPROFILE=home, ROY_API_TOKEN=key)
-    for args, marker in [(["--version"], b"Roy Terminal "), (["doctor"], b"shell:")]:
+    for args, marker in [(["--version"], b"Roy Terminal "), (["doctor"], b"shell: available")]:
         result = subprocess.run([exe, *args], cwd=home, env=env, timeout=12,
                                 check=True, capture_output=True)
         if marker not in result.stdout or key.encode() in result.stdout + result.stderr:

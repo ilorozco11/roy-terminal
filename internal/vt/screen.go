@@ -23,7 +23,7 @@ type Point struct{ X, Y int }
 type cursor struct {
 	Point
 	style Style
-	wrap  bool // delayed wrap after filling the last cell
+	wrapX int // logical insertion column when at or beyond the right edge; 0 otherwise
 }
 type screen struct {
 	cursor
@@ -76,8 +76,9 @@ func (e *Emulator) reset() {
 }
 func (e *Emulator) resetScreen(s *screen) {
 	rows := s.rows
-	for _, row := range rows {
-		clear(row)
+	for i, row := range rows {
+		clear(row[:cap(row)])
+		rows[i] = row[:e.w:e.w]
 	}
 	*s = screen{rows: rows, bottom: e.h - 1}
 }
@@ -105,7 +106,12 @@ func (e *Emulator) CellAt(x, y int) *Cell {
 	if y < 0 || y >= e.h {
 		return nil
 	}
-	return cell(e.rows[y], x)
+	row := e.rows[y]
+	if x == len(row) && x < e.w {
+		// The right edge cuts a wide glyph; do not render half of it.
+		return &Cell{}
+	}
+	return cell(row, x)
 }
 func (e *Emulator) ScrollbackCellAt(x, y int) *Cell {
 	if y < 0 || y >= e.ScrollbackLen() {
@@ -134,6 +140,7 @@ func (e *Emulator) SetScrollbackSize(n int) {
 
 // Save a full row in a ring and hand back the evicted allocation, if any.
 func (e *Emulator) remember(row []Cell) []Cell {
+	row = row[:cap(row)] // preserve clipped columns when the row scrolls out
 	if e.limit == 0 {
 		return row
 	}
@@ -146,6 +153,36 @@ func (e *Emulator) remember(row []Cell) []Cell {
 	e.first = (e.first + 1) % e.limit
 	return spare
 }
+
+// A row's capacity keeps its full contents across horizontal resizes, bounded
+// by maxWidth. Its length is the visible prefix, excluding any half glyph at
+// the right edge. Rows scroll with their own tails, even on the inactive screen.
+// This is not paragraph reflow: a child edit takes ownership of that row.
+func resizeRow(row []Cell, w int) []Cell {
+	whole := row[:cap(row)]
+	if len(whole) < w {
+		out := make([]Cell, w)
+		copy(out, whole)
+		return out
+	}
+	if whole[w-1].Width == 2 {
+		return whole[:w-1]
+	}
+	return whole[:w]
+}
+
+// Any edit invalidates only this row's clipped tail. Drop references to
+// clipped glyphs and make the rightmost column writable even after a cut.
+func (e *Emulator) editRow(y int) []Cell {
+	row := e.rows[y]
+	if len(row) != cap(row) {
+		clear(row[len(row):cap(row)])
+		row = row[:e.w:e.w]
+		e.rows[y] = row
+	}
+	return row
+}
+
 func (e *Emulator) Resize(w, h int) {
 	w, h = dimensions(w, h)
 	if w == e.w && h == e.h {
@@ -164,16 +201,19 @@ func (e *Emulator) Resize(w, h int) {
 		}
 		rows := make([][]Cell, h)
 		for i := range rows {
-			rows[i] = make([]Cell, w)
 			if i+drop < len(s.rows) {
-				copy(rows[i], s.rows[i+drop])
-				if rows[i][w-1].Width == 2 {
-					rows[i][w-1] = Cell{}
-				}
+				rows[i] = resizeRow(s.rows[i+drop], w)
+			} else {
+				rows[i] = make([]Cell, w)
 			}
 		}
 		for _, c := range []*cursor{&s.cursor, &s.saved} {
-			c.X, c.Y, c.wrap = min(c.X, w-1), min(h-1, max(0, c.Y-drop)), false
+			x := max(c.X, c.wrapX)
+			c.X, c.Y = min(x, w-1), clamp(c.Y-drop, 0, h-1)
+			c.wrapX = 0
+			if x >= w {
+				c.wrapX = x
+			}
 		}
 		s.rows, s.top, s.bottom = rows, 0, h-1
 	}
@@ -213,7 +253,7 @@ func (e *Emulator) scroll(top, bottom, n int, up, history bool) {
 			spare = e.rows[bottom]
 			copy(e.rows[top+1:bottom+1], e.rows[top:bottom])
 		}
-		if len(spare) != e.w {
+		if cap(spare) != e.w {
 			spare = make([]Cell, e.w)
 		}
 		e.erase(spare, 0, e.w)
@@ -225,7 +265,7 @@ func (e *Emulator) scroll(top, bottom, n int, up, history bool) {
 	}
 }
 func (e *Emulator) index(reverse bool) {
-	e.wrap = false
+	e.wrapX = 0
 	if reverse {
 		if e.Y == e.top {
 			e.scroll(e.top, e.bottom, 1, false, false)
@@ -241,7 +281,7 @@ func (e *Emulator) index(reverse bool) {
 	}
 }
 func (e *Emulator) shift(n int, insert bool) {
-	row, x := e.rows[e.Y], e.X
+	row, x := e.editRow(e.Y), e.X
 	n = min(n, e.w-x)
 	if x > 0 && row[x-1].Width == 2 {
 		row[x-1] = Cell{}

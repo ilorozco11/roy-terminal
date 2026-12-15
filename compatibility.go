@@ -15,7 +15,8 @@ import (
 
 // Bump this when a change cannot safely share a live session. Do not use the
 // commit for compatibility: even a documentation rebuild has a new revision.
-var ipcABI = "5"
+// IPC 5 daemons can still reuse a Codex pane by its start-up UUID.
+var ipcABI = "6"
 var buildRevision = "local" // release builds set this to the verified checkout SHA
 
 const terminalBackend = "stdlib-preview"

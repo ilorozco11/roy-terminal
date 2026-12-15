@@ -1,6 +1,6 @@
 # Roy Terminal 0.4 và Herdr: dùng được đến đâu?
 
-> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
+> **0.4.1 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
 
@@ -16,7 +16,7 @@ So sánh với **[Herdr TUI](https://herdr.dev/tui/)**, không phải Herdr App,
 | Chạy thêm agent mà vẫn giữ shell | Ctrl+B rồi a hoặc o. Muốn chia đôi thì dùng v hoặc - rồi chạy CLI trong shell mới. | Tên loại ô là chương trình **lúc mở**. Chạy Claude trong shell không biến loại ô của dashboard thành Claude. |
 | Chọn nhanh phiên cần trả lời | [Ctrl+B g](https://herdr.dev/tui/docs/keyboard/) rồi b; Enter để chuyển tới ô hoặc nối phiên đủ điều kiện. | Cập nhật sau mỗi lần dò khoảng 5 giây khi Hub mở. Roy không tự duyệt yêu cầu. |
 | Tiếp quản Claude đang chạy nền | `roy attach SHORT_ID` khi dòng đó cho phép `attach` | Dùng khả năng của Claude Code, không chiếm bàn phím terminal ngoài. Phiên ngoài dạng `interactive` chỉ quan sát. |
-| Tiếp tục sau khi tiến trình đã mất | `roy resume UUID` nếu đủ điều kiện; `roy codex-resume UUID NAME` với dự án đã đăng ký | CLI khôi phục hội thoại theo hỗ trợ của nó, không phục hồi biến shell, SSH hay tiến trình cũ. |
+| Tiếp tục sau khi tiến trình đã mất | `roy resume UUID` nếu đủ điều kiện; `roy codex-resume UUID NAME` với dự án đã đăng ký khi không còn ô Codex đang chạy trong Roy | CLI khôi phục hội thoại theo hỗ trợ của nó, không phục hồi biến shell, SSH hay tiến trình cũ. |
 | Dùng lại bố cục | Ctrl+B rồi s, sau đó `roy restore` khi không còn phiên Roy | Một bản lưu thủ công: workspace, tab, tỉ lệ, lựa chọn và zoom. Mở shell mới ở thư mục hiện tại cho **mọi** ô. Không lưu lệnh, thư mục cũ, màn hình hay ID agent trong bố cục. |
 | Theo dõi mà không nhập lệnh | `roy status` hoặc bảng chỉ đọc của `roy serve` | Chỉ các ô do Roy quản lý. Không tự nối vào Roy Agent Studio, không phải mọi hội thoại từ nhà cung cấp. |
 | Dùng máy Linux khác | `roy ssh user@host` | Chỉ mở SSH, không cài server từ xa, không đồng bộ sidebar nhiều máy hay tự nối lại sau mất mạng. |
@@ -62,7 +62,7 @@ Nếu `roy doctor` không thấy agent đã cài qua npm:
 
 Xem [BUILD.md](BUILD.md) để chạy lại CI tại máy và `tests/ACCEPTANCE-NATIVE.md` trong mã nguồn hoặc gói thử để nghiệm thu. Phân biệt **đã có bài kiểm thử** với **đã có kết quả đạt trên đúng bản build**:
 
-1. Workflow có job Linux và Windows x64: kiểm tra phụ thuộc, Go vet/test, tiến trình con thật trong PTY, build và smoke CLI/API với thư mục người dùng tạm. Linux có thêm kịch bản TUI, tách/nối và khôi phục. Không suy ra trạng thái CI từ việc thấy tệp workflow hoặc tệp EXE.
+1. Workflow có job Linux và Windows x64: kiểm tra phụ thuộc, Go vet/test, tiến trình con thật trong PTY, build và smoke CLI/API với thư mục người dùng tạm. Bước đóng gói còn chạy bản vừa giải nén trong PTY/ConPTY và kiểm tra ô qua API sau khi tách giao diện. Linux có thêm kịch bản TUI, tách/nối và khôi phục. Không suy ra trạng thái CI từ việc thấy tệp workflow hoặc tệp EXE.
 2. Trên Windows không WSL, phải kiểm tra PowerShell, CMD, đường dẫn có dấu và khoảng trắng, Telex, Ctrl+C, paste dài, resize, đóng cửa sổ rồi nối lại. Xác nhận **PID và biến shell giữ nguyên** khi chỉ tách. Sau khi khởi động lại, chỉ kỳ vọng bố cục đã lưu và shell mới.
 3. Với CLI thật đã đăng nhập, kiểm tra hai phiên cùng dự án, CLI khác dự án, mất nguồn live và trùng ID. Đảm bảo phím chỉ tới ô đang chọn. Dashboard không được hiển thị lệnh hay đường dẫn.
 4. Không coi kết quả đo shell giả hoặc bản Windows biên dịch chéo là bằng chứng Roy nhanh hơn Herdr, đã chạy trên Windows thật hoặc đã kiểm tra agent có đăng nhập.

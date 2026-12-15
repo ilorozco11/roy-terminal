@@ -133,7 +133,7 @@ func (e *Emulator) consume(c byte) {
 	if c < 32 || c == 127 {
 		switch c {
 		case 8:
-			e.X, e.wrap = max(0, e.X-1), false
+			e.X, e.wrapX = max(0, e.X-1), 0
 		case 9:
 			e.tab(false)
 		case 10, 11, 12:
@@ -142,7 +142,7 @@ func (e *Emulator) consume(c byte) {
 				e.X = 0
 			}
 		case 13:
-			e.X, e.wrap = 0, false
+			e.X, e.wrapX = 0, 0
 		case 14:
 			e.g1 = true
 		case 15:
@@ -207,7 +207,7 @@ func (e *Emulator) consume(c byte) {
 	}
 }
 func (e *Emulator) tab(back bool) {
-	e.wrap = false
+	e.wrapX = 0
 	if back {
 		for e.X > 0 {
 			e.X--

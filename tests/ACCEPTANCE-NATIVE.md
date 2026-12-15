@@ -1,6 +1,6 @@
 # Kiểm thử Roy Terminal độc lập, không cài Herdr
 
-> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
+> **0.4.1 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
 
@@ -88,15 +88,19 @@ Herdr App với TUI. Script này **không khởi động hoặc tải Herdr**.
   nhiều máy, giao thức trạng thái OSC 7501 và sự kiện. Test TUI nội bộ
   không chứng minh các khả năng đó. Xem [khác biệt trên Windows](https://herdr.dev/tui/docs/windows-beta/).
 
-## Phạm vi kiểm thử bản 0.4.0
+## Phạm vi kiểm thử bản 0.4.1
 
-Đã chạy kiểm tra Go, race detector, smoke HTTP, PTY Linux, phục hồi bố cục và
-16 tình huống Session Hub với CLI giả. Bản Windows x64 biên dịch chéo được,
-chưa chứng minh hành vi ConPTY, IME hay Claude Code đăng nhập thật trên máy đích.
+Chạy các lệnh trong [BUILD.md](../BUILD.md) ở đúng commit. Đối chiếu kết quả
+CI theo từng hệ điều hành. Bài thử nâng cấp mô phỏng client hoặc daemon khác
+IPC, không xác nhận chuyển giao tiến trình giữa hai bản. Dùng CLI giả để kiểm
+tra chuyển ô theo mã pane thay vì suy đoán hội thoại Codex từ UUID lúc mở.
+Bước đóng gói gọi `TestPackagedShell` riêng với tệp trích từ ZIP. Đọc log của
+bước đó để xác nhận bài thử qua PTY/ConPTY không bị bỏ qua. Muốn kiểm chứng
+trải nghiệm desktop vẫn cần các bước thủ công ở trên.
 
 ## Mốc đối chiếu cũ (Linux x64, bản thử 0.3.0)
 
-Các số bên dưới và tệp benchmark đi kèm **không phải kết quả của bản 0.4.0**.
+Các số bên dưới và tệp benchmark đi kèm **không phải kết quả của bản 0.4.1**.
 
 SHA-256 của binary: `6cad0e54fd7c70ca23d65476d9ca072ca4bad91befb904936fe75ddc7939bd28`.
 Lấy trung vị của từng chỉ số qua 3 lượt × 100 mẫu/mức, xem dữ liệu

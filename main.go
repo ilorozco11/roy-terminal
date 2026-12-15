@@ -14,7 +14,7 @@ import (
 	"roy-terminal/internal/term"
 )
 
-const version = "0.4.0"
+const version = "0.4.1"
 const usage = "Roy Terminal " + version + `
   roy tui [NAME]         Start a native session or reattach
   roy add NAME DIR       Register a trusted project; roy projects lists it

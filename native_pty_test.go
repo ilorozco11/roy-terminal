@@ -33,6 +33,7 @@ func TestNativePTYChild(t *testing.T) {
 			if !input.Scan() || input.Text() != "finish" {
 				t.Fatal("missing final input")
 			}
+			fmt.Println("roy-final-output")
 			return
 		}
 	}
@@ -98,4 +99,5 @@ func TestNativePTYRoundTrip(t *testing.T) {
 	case <-time.After(6 * time.Second):
 		t.Fatal("child did not exit")
 	}
+	waitFor("roy-final-output")
 }

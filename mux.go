@@ -143,8 +143,14 @@ func (m *mux) tiles() []tile {
 }
 func (m *mux) reflow() {
 	m.offset, m.frozen = 0, nil
+	const warning = "Pane resize failed; ^B z to retry"
+	if m.note == warning {
+		m.note = ""
+	}
 	for _, v := range m.tiles() {
-		v.p.resize(v.w, v.h-1)
+		if !v.p.resize(v.w, v.h-1) {
+			m.note = warning
+		}
 	}
 	m.screen = nil
 	m.notify()
@@ -169,12 +175,15 @@ func (m *mux) add(kind byte, provider, cwd string, args []string) error {
 	return m.launch(kind, provider, cwd, args, "")
 }
 
-// Called with the mux lock. A second request focuses the existing process,
-// including while its Claude metadata is not yet visible to other clients.
+// Called with the mux lock. Codex resume requires an unambiguous launch;
+// fresh tabs and explicit pane focus do not depend on a thread ID.
 func (m *mux) launch(kind byte, provider, cwd string, args []string, sid string) error {
 	sid, short, args, err := launchIdentity(provider, args, sid)
 	if err != nil {
 		return err
+	}
+	if provider == "codex" && len(args) != 0 && m.hasLiveCodex() {
+		return errors.New("cannot verify active Codex thread; use roy status then roy focus with a pane ID, or finish managed Codex sessions before resuming")
 	}
 	if p, conflict := m.owner(provider, sid, short); conflict {
 		return errors.New("conflicting session IDs; use Session Hub")
@@ -324,7 +333,7 @@ func (m *mux) hotkey(key byte) bool {
 		}
 		n := len(m.frozen) - h
 		p.mu.Unlock()
-		step := max(1, (m.height-4)/2)
+		step := max(1, h/2) // never skip rows in a short, vertically split pane
 		if key == ']' {
 			step = -step
 		}

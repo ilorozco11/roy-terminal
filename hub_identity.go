@@ -25,6 +25,11 @@ func launchIdentity(provider string, args []string, sid string) (string, string,
 		if !validUUID.MatchString(sid) {
 			return "", "", nil, errors.New("invalid session ID")
 		}
+		if provider == "codex" {
+			// Pass the requested UUID to the CLI, never cache it as a
+			// current conversation. /new can switch threads in the same PID.
+			return "", "", args, nil
+		}
 	case provider == "claude" && len(args) == 2 && args[0] == "attach":
 		if !validAlias.MatchString(args[1]) || sid != "" && !validUUID.MatchString(sid) {
 			return "", "", nil, errors.New("invalid attach ID")
@@ -38,8 +43,24 @@ func launchIdentity(provider string, args []string, sid string) (string, string,
 	return strings.ToLower(sid), "", args, nil
 }
 
+// The Codex history index has no authoritative live pane-to-thread mapping.
+// Until that exists we cannot rule out a second writer, even if the launch
+// directories or requested UUIDs differ. Check under the same lock as launch.
+func (m *mux) hasLiveCodex() bool {
+	for _, w := range m.spaces {
+		for _, t := range w.tabs {
+			for _, p := range t.root.panes() {
+				if p.provider == "codex" && !p.closed.Load() {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 func (m *mux) owner(provider, sid, short string) (*pane, bool) {
-	if sid == "" && short == "" {
+	if provider != "claude" || (sid == "" && short == "") {
 		return nil, false
 	}
 	var owner *pane

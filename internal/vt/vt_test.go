@@ -248,3 +248,86 @@ func TestPlainLabelFit(t *testing.T) {
 		}
 	}
 }
+
+func TestClippedRowLifetime(t *testing.T) {
+	e := NewEmulator(14, 3)
+	e.SetScrollbackSize(2)
+	stream(t, e, "abc漢xyz\r\nsaved-tail")
+	e.Resize(4, 3)
+	rows(t, e, "abc", "save")
+	stream(t, e, "\r\x1b[2Knew\r\nhere\r\nlast")
+	e.Resize(14, 3)
+	rows(t, e, "new", "here", "last")
+	if got := line(e, -1); got != "abc漢xyz" {
+		t.Fatalf("clipped history: %q", got)
+	}
+	stream(t, e, "\x1b[Habc漢xyz")
+	e.Resize(4, 3)
+	stream(t, e, "\x1b[1;4HX")
+	e.Resize(14, 3)
+	rows(t, e, "abcX")
+	e.Resize(2, 3)
+	stream(t, e, "\x1bc")
+	e.Resize(14, 3)
+	rows(t, e, "", "", "")
+}
+
+func TestClippedSavedCursorAndPendingWrap(t *testing.T) {
+	e := NewEmulator(5, 3)
+	stream(t, e, "12345\x1b7\r\n")
+	e.Resize(2, 3)
+	e.Resize(4, 3)
+	e.Resize(9, 3)
+	stream(t, e, "\x1b8!")
+	rows(t, e, "12345!")
+	e.Resize(6, 3)
+	stream(t, e, "x")
+	rows(t, e, "12345!", "x")
+	e.Resize(1, 3)
+	e.Resize(6, 3)
+	stream(t, e, "y")
+	rows(t, e, "12345!", "xy")
+}
+
+func TestClusterPromotionAtRightMargin(t *testing.T) {
+	for _, glyph := range []string{"🇻🇳", "❤️", "1️⃣"} {
+		e := NewEmulator(2, 2)
+		stream(t, e, "a"+glyph)
+		rows(t, e, "a", glyph)
+		if e.CellAt(0, 1).Width != 2 || e.CellAt(1, 1).Width != 0 {
+			t.Fatalf("split glyph %q", glyph)
+		}
+	}
+}
+
+func TestClippedControlOnlyAndScreenIsolation(t *testing.T) {
+	const main = "Đe\u0302\u0301漢Việt"
+	e := NewEmulator(20, 3)
+	stream(t, e, main)
+	e.Resize(3, 3) // clip the wide character, plus the remaining accented text
+	rows(t, e, "Đe\u0302\u0301")
+	stream(t, e, "\x1b[32m\x1b[0m\x1b[6n") // stream() splits each byte
+	if len(e.replies) != 1 {
+		t.Fatalf("expected one cursor reply, got %d", len(e.replies))
+	}
+	if got := <-e.replies; string(got) != "\x1b[1;3R" {
+		t.Fatalf("visible cursor query: %q", got)
+	}
+	e.Resize(20, 3)
+	stream(t, e, "!")
+	rows(t, e, main+"!")
+	if e.X != 9 {
+		t.Fatalf("restored cursor = %d", e.X)
+	}
+	stream(t, e, "\x1b[?1049hother-editor")
+	e.Resize(3, 3)
+	stream(t, e, "\x1b[?1049l\x1b[?1049hnew")
+	e.Resize(20, 3)
+	rows(t, e, "new")
+	stream(t, e, "\x1b[?1049l?")
+	rows(t, e, main+"!?")
+	e.Resize(3, 3)
+	stream(t, e, "\r\x1b[2Kok")
+	e.Resize(20, 3)
+	rows(t, e, "ok")
+}
