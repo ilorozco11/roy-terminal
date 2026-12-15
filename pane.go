@@ -102,6 +102,8 @@ func paneEnvironment() []string {
 
 type pane struct {
 	id, provider, cwd string
+	// Session references are private daemon state only, never exported by rows().
+	nativeID, shortID string
 	pt                pty.Pty
 	cmd               *pty.Cmd
 	emu               *vt.Emulator

@@ -1,4 +1,4 @@
-"""Linux-only foreground PTY regression test: layout replay and provider binding."""
+"""Linux foreground PTY regression entrypoint: layout, provider binding, Session Hub."""
 import json
 from pathlib import Path
 import subprocess
@@ -72,6 +72,13 @@ def run(exe):
         (history / (sid + ".jsonl")).write_text("private-data")
         cli("bind", sid, "demo")
         live.write_text("[]")
+        # A still-running attach owns this conversation; don't launch twice.
+        attach("resume", sid)
+        check(t.lines("args")==["attach short-id"],"duplicate attach/resume")
+        t.ui.key(b"q")
+        t.ui.proc.wait(timeout=3)
+        cli("stop")
+        time.sleep(.15)
         attach("resume", sid)
         t.ui.key(b"q")
         t.ui.proc.wait(timeout=3)
@@ -82,4 +89,7 @@ def run(exe):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]).resolve(strict=True))
+    from verify_claude_picker import run as verify_picker
+    binary = Path(sys.argv[1]).resolve(strict=True)
+    run(binary)
+    verify_picker(binary)

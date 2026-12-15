@@ -450,15 +450,15 @@ exec "$HOME/shell"
         def cli(*args):
             return sp.run([binary,*args],env=t.env,cwd=t.root,check=True,
                           stdin=sp.DEVNULL,timeout=4,text=True,capture_output=True).stdout
-        def launch(*args, expected=None):
+        def launch(*args, expected=None, focus=False):
             prior = len(t.lines('commands'))
             ui=Tty([binary,*args],t.root,t.env)
             t.clients.append(ui)
-            if expected:
+            if expected or focus:
                 ui.drain(2,b'READY-')
                 ui.key(b'q')
             status = ui.proc.wait(timeout=3)
-            check((status==0)==bool(expected), f'wrong status {status} for {args}')
+            check((status==0)==bool(expected or focus), f'wrong status {status} for {args}')
             wanted = [str(t.project)+' '+expected] if expected else []
             check(t.lines('commands')[prior:]==wanted,f'wrong provider invocation for {args}')
         cli('add','demo',str(t.project))
@@ -479,8 +479,13 @@ exec "$HOME/shell"
         (t.root/'live').write_text('invalid')
         launch('resume',sid)
         live()
+        # Already attached with this UUID: focus it, don't replay --resume.
+        launch('resume',sid,focus=True)
+        cli('stop')
+        time.sleep(.15)
         launch('resume',sid,expected='--resume '+sid)
         launch('codex-resume',sid,'demo',expected='resume '+sid)
+        launch('codex-resume',sid.upper(),'demo',focus=True)
         t.project.rename(t.root/'previous')
         t.project.symlink_to(t.root/'previous',target_is_directory=True)
         launch('codex-resume',sid,'demo')

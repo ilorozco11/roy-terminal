@@ -15,7 +15,7 @@ import (
 	"golang.org/x/term"
 )
 
-const version = "0.3.0"
+const version = "0.4.0"
 const usage = "Roy Terminal " + version + `
   roy tui [NAME]         Start a native session or reattach
   roy add NAME DIR       Register a trusted project; roy projects lists it
@@ -33,7 +33,7 @@ const usage = "Roy Terminal " + version + `
   roy stop               Close all managed panes and stop the daemon
   roy doctor             Check native tool discovery
 
-Ctrl+B then ? for help, q to detach. Separate Herdr and WSL not required.
+Ctrl+B then g for Session Hub, ? for help, q to detach. Separate Herdr and WSL not required.
 `
 
 func main() {

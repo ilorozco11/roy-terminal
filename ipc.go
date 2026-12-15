@@ -23,10 +23,10 @@ type endpoint struct {
 	Key  []byte
 }
 type request struct {
-	Action, Provider, Cwd string
-	Args                  []string
-	Width, Height         int
-	Data                  []byte
+	Action, Provider, Cwd, NativeID string
+	Args                            []string
+	Width, Height                   int
+	Data                            []byte
 }
 type answer struct {
 	Error string
@@ -239,6 +239,7 @@ func (s *daemon) shutdown() {
 		m := s.hub
 		m.mu.Lock()
 		m.closing = true
+		m.closePicker()
 		var wg sync.WaitGroup
 		for _, w := range m.spaces {
 			for _, t := range w.tabs {
@@ -313,7 +314,7 @@ func (s *daemon) handle(c net.Conn) {
 				m.mu.Unlock()
 				return
 			}
-			if e := m.add('c', provider, req.Cwd, req.Args); e != nil {
+			if e := m.launch('c', provider, req.Cwd, req.Args, req.NativeID); e != nil {
 				empty := m.current() == nil
 				m.mu.Unlock()
 				_, _ = io.WriteString(c, "\x01"+safe(e.Error())+"\r\n")
@@ -332,6 +333,7 @@ func (s *daemon) handle(c net.Conn) {
 		m.mu.Unlock()
 		defer func() {
 			m.mu.Lock()
+			m.closePicker()
 			m.attached = false
 			m.screen = nil
 			empty := m.current() == nil

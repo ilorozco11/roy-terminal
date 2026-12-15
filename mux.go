@@ -38,6 +38,8 @@ type mux struct {
 	offset                              int
 	note                                string
 	screen                              *frame
+	picker                              *picker
+	probeBusy                           bool
 }
 type tile struct {
 	rect
@@ -162,6 +164,25 @@ func (m *mux) rows() []SessionRow {
 	return rows
 }
 func (m *mux) add(kind byte, provider, cwd string, args []string) error {
+	return m.launch(kind, provider, cwd, args, "")
+}
+
+// Called with the mux lock. A second request focuses the existing process,
+// including while its Claude metadata is not yet visible to other clients.
+func (m *mux) launch(kind byte, provider, cwd string, args []string, sid string) error {
+	sid, short, args, err := launchIdentity(provider, args, sid)
+	if err != nil {
+		return err
+	}
+	if p, conflict := m.owner(provider, sid, short); conflict {
+		return errors.New("conflicting session IDs; use Session Hub")
+	} else if p != nil {
+		if p.cwd != cwd {
+			return errors.New("session already open in another project; use Session Hub")
+		}
+		m.switchTo(p.id)
+		return nil
+	}
 	if len(m.rows()) >= maxPanes {
 		return fmt.Errorf("maximum %d panes", maxPanes)
 	}
@@ -181,6 +202,7 @@ func (m *mux) add(kind byte, provider, cwd string, args []string) error {
 	if e != nil {
 		return e
 	}
+	p.nativeID, p.shortID = sid, short
 	m.nextPane++
 	if kind == 'N' {
 		m.nextSpace++
@@ -240,6 +262,9 @@ func (m *mux) hotkey(key byte) bool {
 	case 2:
 		m.message(p.send([]byte{2}))
 		return false
+	case 'g':
+		m.openPicker()
+		return false
 	case '?':
 		m.help = !m.help
 	case 'v', '-', 'c', 'N':
@@ -250,6 +275,11 @@ func (m *mux) hotkey(key byte) bool {
 		if key == 'o' {
 			provider = "codex"
 		}
+		if _, err := checkedPath(p.cwd); err != nil {
+			m.message(errors.New("Launch directory changed; use ^B g then C or O"))
+			return false
+		}
+		m.note = "Launch dir (not shell cd): " + safe(p.cwd) + "  | ^B g: choose project"
 		m.message(m.add('c', provider, p.cwd, nil))
 		return false
 	case 'w':
@@ -302,6 +332,9 @@ func (m *mux) hotkey(key byte) bool {
 }
 func (m *mux) input(data []byte) bool {
 	for len(data) > 0 {
+		if m.picker != nil {
+			return m.pickerInput(data)
+		}
 		if m.help {
 			m.help = false
 			m.screen = nil

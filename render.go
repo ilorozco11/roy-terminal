@@ -25,6 +25,26 @@ func safe(s string) string {
 	}, s)
 }
 func bar(label string, w int, color string) string {
+	// Handle non-ASCII project names as terminal columns, not bytes.
+	if strings.IndexFunc(label, func(r rune) bool { return r > 126 }) >= 0 {
+		text := safe(label)
+		width := uv.NewStyledString(text).UnicodeWidth()
+		if width > w {
+			runes := []rune(text)
+			lo, hi := 0, len(runes)
+			for lo < hi {
+				mid := (lo + hi + 1) / 2
+				if uv.NewStyledString(string(runes[:mid])).UnicodeWidth() <= w-1 {
+					lo = mid
+				} else {
+					hi = mid - 1
+				}
+			}
+			text = string(runes[:lo]) + "…"
+			width = uv.NewStyledString(text).UnicodeWidth()
+		}
+		return color + text + strings.Repeat(" ", max(0, w-width)) + "\x1b[0m"
+	}
 	var b strings.Builder
 	b.WriteString(color)
 	for _, r := range label {
@@ -89,13 +109,21 @@ func (m *mux) render() string {
 		f.lines[key] = line
 		fmt.Fprintf(&out, "\x1b[%d;%dH%s", y, x, line)
 	}
+	if m.picker != nil {
+		m.drawPicker(put)
+		if out.Len() == 0 && f.cursor == "" {
+			return ""
+		}
+		f.cursor = ""
+		return "\x1b[?25l" + out.String()
+	}
 	put(1, 1, bar(m.heading(), m.width, "\x1b[1;38;5;231;48;5;236m"))
-	footer := " ^B  ? help   v / - split   Tab focus   c tab   N workspace   z zoom   q detach"
+	footer := " ^B  g sessions   ? help   v/- split   Tab focus   c tab   z zoom   q detach"
 	if m.note != "" {
 		footer = " " + m.note
 	}
 	if m.prefix {
-		footer = " ^B   v/- split  c tab  a Claude  o Codex  n/p tabs  w spaces  x close  q detach"
+		footer = " ^B   g sessions  a Claude  o Codex  v/- split  c tab  w spaces  x close  q detach"
 	}
 	put(1, m.height, bar(footer, m.width, "\x1b[38;5;152;48;5;235m"))
 	cursor := f.cursor
@@ -103,6 +131,7 @@ func (m *mux) render() string {
 		cursor = ""
 		for i, l := range []string{
 			"  ROY TERMINAL     Prefix: Ctrl+B, then one key",
+			"  g         Session Hub: find, focus, attach, resume, choose project",
 			"  v / -     Split right / below       Tab         Focus next pane",
 			"  + / _     Grow / shrink split       z           Toggle zoom",
 			"  c         New tab                   n / p       Next / previous tab",
