@@ -4,7 +4,7 @@
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
 
-> Kết quả, số đo của 0.3 nếu có bên dưới chỉ là mốc cũ, không áp dụng cho nhánh zero preview. CI không phát hành công khai; chỉ giữ gói thử một ngày khi push nhánh preview/zero-deps hoặc chạy thủ công.
+> Kết quả, số đo của 0.3 nếu có bên dưới chỉ là mốc cũ, không áp dụng cho nhánh zero preview. Gói thử ở Actions giữ một ngày. Chỉ tag phiên bản hợp lệ trên main mới được phát hành trên GitHub Releases của repo riêng.
 
 So sánh với **[Herdr TUI](https://herdr.dev/tui/)**, không phải Herdr App, Herdr Core hay một dự án khác có tên gần giống. Roy có bộ quản lý terminal riêng viết bằng Go. Tài liệu này mô tả hành vi của mã nguồn 0.4, không phải cam kết tương thích giao thức, phím tắt hoặc tốc độ ngang Herdr.
 

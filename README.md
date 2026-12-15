@@ -4,6 +4,8 @@
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
 
+**Tải bản chạy sẵn:** đăng nhập GitHub bằng tài khoản có quyền đọc repo riêng, vào [Releases](https://github.com/ilorozco11/roy-terminal/releases) → **Assets**. Khi đã có bản phát hành, Windows x64 tải [roy.exe](https://github.com/ilorozco11/roy-terminal/releases/latest/download/roy.exe) và đối chiếu [roy.exe.sha256](https://github.com/ilorozco11/roy-terminal/releases/latest/download/roy.exe.sha256); Linux x64 tải ZIP có đuôi `-linux-x64.zip`, giải nén rồi chạy `./roy`. ZIP theo hệ điều hành có kèm tài liệu. Không chọn **Source code**. Không cần Go, Python hay WSL.
+
 **Bắt đầu:** Mở Roy bằng `roy.exe` trên Windows hoặc `./roy` trên Linux, nhấn **Ctrl+B**, nhả rồi nhấn **g**. Dùng **/** tìm, **↑/↓** chọn, **Enter** mở và **Esc** đóng. Session Hub gom pane của Roy và metadata các phiên Claude cục bộ đủ điều kiện. Không chiếm terminal Claude bên ngoài, không đọc nội dung hội thoại để suy đoán. Để thêm lịch sử Codex, nhấn **o** thường trong Hub.
 
 Mở Claude Code, Codex, shell và SSH trong cùng một cửa sổ terminal. Chia màn hình để theo dõi nhiều việc, tách giao diện khi cần rời máy rồi quay lại đúng ô. **Windows chạy ConPTY, Linux chạy PTY riêng.** Không cần WSL, tmux hay Herdr.

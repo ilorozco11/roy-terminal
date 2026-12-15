@@ -4,7 +4,7 @@
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
 
-> Kết quả, số đo của 0.3 nếu có bên dưới chỉ là mốc cũ, không áp dụng cho nhánh zero preview. CI không phát hành công khai; chỉ giữ gói thử một ngày khi push nhánh preview/zero-deps hoặc chạy thủ công.
+> Kết quả, số đo của 0.3 nếu có bên dưới chỉ là mốc cũ, không áp dụng cho nhánh zero preview. Gói thử ở Actions giữ một ngày. Chỉ tag phiên bản hợp lệ trên main mới được phát hành trên GitHub Releases của repo riêng.
 
 ## Chạy trên Linux
 

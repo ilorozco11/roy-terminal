@@ -101,7 +101,24 @@ go version -m dist/roy.exe
 python -B scripts/smoke.py dist/roy.exe
 ```
 
-Kỳ vọng `go list -m all` chỉ có roy-terminal; `go version -m` không có dòng dep. CI kiểm tra trên Linux và Windows. Với push vào nhánh preview/zero-deps hoặc chạy thủ công, tải artifact chưa ký trong 1 ngày. PR chỉ kiểm tra, không tải artifact, không phát hành công khai. Việc cài toolchain và GitHub Actions có thể cần mạng; mã Go tự biên dịch ngoại tuyến khi đã có compiler. Không tự suy ra CI đã chạy từ việc có file workflow.
+Kỳ vọng `go list -m all` chỉ có roy-terminal; `go version -m` không có dòng dep. CI kiểm tra trên Linux và Windows. Với push vào nhánh preview/zero-deps hoặc chạy thủ công, tải artifact chưa ký trong 1 ngày. PR chạy thử đường đóng gói release, giữ hai artifact ứng viên trong 1 ngày nhưng không đăng Release. Việc cài toolchain và GitHub Actions có thể cần mạng; mã Go tự biên dịch ngoại tuyến khi đã có compiler. Không tự suy ra CI đã chạy từ việc có file workflow.
+
+## Phát hành qua tag
+
+1. Đặt `const version` trong `main.go` và cập nhật tài liệu cho phiên bản mới. Gộp thay đổi vào `main`, đợi CI xanh. Tag phải là **vX.Y.Z** khớp chính xác với phiên bản trong tệp chạy, không có số 0 thừa hay hậu tố.
+2. Ví dụ dưới đây chỉ dùng khi `origin/main` đã chứa workflow này, phiên bản là **0.4.1** và tag chưa tồn tại. Kiểm tra commit trước khi tạo tag.
+
+   ```sh
+   git fetch origin main
+   git log -1 --oneline origin/main
+   git tag -a v0.4.1 origin/main -m "Roy Terminal 0.4.1"
+   git push origin refs/tags/v0.4.1
+   ```
+
+3. Trong **Actions**, chờ cả Windows x64 và Linux x64 qua kiểm thử và job **Publish verified native packages** hoàn tất. Job này chỉ chạy khi push tag mới, kiểm tra commit thuộc lịch sử `main` và tag chưa bị chuyển. Push nhánh, PR và **Run workflow** không phát hành.
+4. Trong [Releases](https://github.com/ilorozco11/roy-terminal/releases), chọn **Assets**. Windows tải thẳng `roy.exe`; hoặc tải `Roy-Terminal-vX.Y.Z-windows-x64.zip` hay `Roy-Terminal-vX.Y.Z-linux-x64.zip` để có tài liệu. Mỗi tệp có bản đối chiếu `.sha256`. Cần quyền đọc repo riêng. Tệp chưa ký; không bỏ qua cảnh báo bảo mật.
+
+CI không ghi đè Release hay bản nháp có sẵn. GitHub CLI tạo nháp, tải tệp rồi mới công bố. Nếu gián đoạn, kiểm tra nháp và các tệp trước khi xử lý. Chỉ chạy lại **Re-run all jobs** khi tag vẫn đúng commit và không có Release/nháp trùng. Với mã nguồn sửa mới, tăng phiên bản và tạo tag mới, không di chuyển tag cũ.
 
 ## Gói preview có thể tái lập
 
@@ -118,6 +135,8 @@ python -B tests/verify_package.py
 python -B scripts/package_preview.py "dist/$exe"
 (cd dist/packages && sha256sum --check *.sha256)
 ```
+
+Để thử đúng cách đóng gói Release mà không đăng lên GitHub, thêm `--release-tag v0.4.1` vào lệnh `package_preview.py` ở trên khi tệp chạy báo phiên bản 0.4.1. Khi đó `build-info.json` có `channel: release`, còn backend của phiên bản này vẫn là `stdlib-preview`.
 
 Script đóng gói cần Go trên máy đích để chạy `TestPackagedShell` với **chính tệp vừa giải nén**. Nó mở Roy không đối số trong PTY với `/bin/sh` (Linux) hoặc ConPTY với `cmd.exe` (Windows), kiểm tra phản hồi từ shell, tách bằng Ctrl+B q rồi kiểm tra ô còn chạy qua API v1. Lệnh `go test ./...` riêng lẻ bỏ qua bài này khi không có tệp đóng gói; không đặt `ROY_PACKAGED_EXE` bằng tay. Người dùng chỉ chạy Roy không cần cài Go hay Python.
 
