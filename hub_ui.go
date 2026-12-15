@@ -135,6 +135,10 @@ func (m *mux) pickerInput(data []byte) bool {
 				h.provider = ""
 			}
 			reset()
+		case 'o':
+			h.provider, h.query, h.filter = "", "", "codex"
+			reset()
+			m.refreshCodex()
 		case 'C', 'O':
 			h.provider = "claude"
 			if k == 'O' {
@@ -203,6 +207,10 @@ func (m *mux) activatePicker() {
 	case "bind":
 		h.message = "Use roy bind " + r.sid + " PROJECT in a shell, then refresh"
 	default:
+		if r.tool() == "codex" {
+			h.message = "Codex history only: use original CLI or roy codex-resume UUID PROJECT"
+			return
+		}
 		h.message = "Observe only: use original terminal or register project and refresh"
 	}
 }
@@ -224,6 +232,9 @@ func (m *mux) drawPicker(put func(int, int, string)) {
 	}
 	if h.snap.loaded && !h.snap.complete {
 		state += " | history partial"
+	}
+	if h.codex.state != "" {
+		state += " | Codex " + h.codex.state
 	}
 	if h.provider != "" {
 		state = "New " + h.provider + " | choose launch directory (not shell cd)"
@@ -277,7 +288,7 @@ func (m *mux) drawPicker(put func(int, int, string)) {
 	}
 	line(m.height-2, " "+detail, normal)
 	line(m.height-1, " "+path, dim)
-	help := " / search   j/k move   Enter open   r refresh   C/O new   Esc back   b/w/i/d/a filter"
+	help := " / search   j/k move   Enter open   r Claude   o Codex   C/O new   Esc back   b/w/i/d/a filter"
 	if h.prefix {
 		help = " ^B q detach    ^B g close"
 	} else if h.search {

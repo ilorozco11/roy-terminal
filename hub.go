@@ -24,6 +24,7 @@ type hubRow struct {
 	sessionLine
 }
 type picker struct {
+	codex                                    codexCatalog
 	snap                                     hubSnapshot
 	base                                     string // the opening pane's launch directory, NOT the shell's current cwd
 	query, filter, message, provider         string
@@ -48,6 +49,9 @@ func (m *mux) closePicker() {
 	h := m.picker
 	if h == nil {
 		return
+	}
+	if h.codex.cancel != nil {
+		h.codex.cancel()
 	}
 	if h.cancel != nil {
 		h.cancel()
@@ -247,6 +251,7 @@ func (m *mux) buildPicker() {
 		}
 	}
 	h.catalog = m.managedRows(h.snap, aliases)
+	h.addCodexRows()
 	for i := range h.catalog {
 		r := &h.catalog[i]
 		r.project = aliases[r.cwd]
@@ -256,7 +261,7 @@ func (m *mux) buildPicker() {
 }
 
 func (r hubRow) tool() string {
-	if r.pane == "" && r.action != "new" {
+	if r.pane == "" && r.action != "new" && r.provider != "codex" {
 		return "claude"
 	}
 	return r.provider
@@ -270,7 +275,14 @@ func (m *mux) filterPicker() {
 	query := strings.ToLower(h.query)
 	found := false
 	include := func(r hubRow) {
-		if !inFilter(h.filter, r.status) || !strings.Contains(r.match, query) {
+		if !strings.Contains(r.match, query) {
+			return
+		}
+		if h.filter == "codex" {
+			if r.tool() != "codex" {
+				return
+			}
+		} else if !inFilter(h.filter, r.status) {
 			return
 		}
 		if had && r.key == selected.key || !had && h.query == "" && r.pane == m.current().focus.id {

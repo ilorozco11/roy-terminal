@@ -4,11 +4,13 @@
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
 
-**Bắt đầu:** Mở Roy bằng `roy.exe` trên Windows hoặc `./roy` trên Linux, nhấn **Ctrl+B**, nhả rồi nhấn **g**. Dùng **/** tìm, **↑/↓** chọn, **Enter** mở và **Esc** đóng. Session Hub gom pane của Roy và metadata các phiên Claude cục bộ đủ điều kiện. Không chiếm terminal Claude bên ngoài, không đọc nội dung hội thoại để suy đoán. Không tự liệt kê lịch sử Codex bên ngoài.
+**Bắt đầu:** Mở Roy bằng `roy.exe` trên Windows hoặc `./roy` trên Linux, nhấn **Ctrl+B**, nhả rồi nhấn **g**. Dùng **/** tìm, **↑/↓** chọn, **Enter** mở và **Esc** đóng. Session Hub gom pane của Roy và metadata các phiên Claude cục bộ đủ điều kiện. Không chiếm terminal Claude bên ngoài, không đọc nội dung hội thoại để suy đoán. Để thêm lịch sử Codex, nhấn **o** thường trong Hub.
 
 Mở Claude Code, Codex, shell và SSH trong cùng một cửa sổ terminal. Chia màn hình để theo dõi nhiều việc, tách giao diện khi cần rời máy rồi quay lại đúng ô. **Windows chạy ConPTY, Linux chạy PTY riêng.** Không cần WSL, tmux hay Herdr.
 
 Roy là trình quản lý terminal trên máy của bạn. Roy không cài mô hình, không cấp tài khoản AI và không chuyển chương trình Linux thành ứng dụng Windows. Muốn dùng công cụ chỉ có trên Linux từ Windows, hãy mở SSH tới máy Linux của bạn.
+
+Bản thử danh mục Codex dùng IPC 5. Nếu đang chạy daemon IPC 4 thì hãy dùng lại đúng bản cũ để lưu việc và kết thúc các phiên trước khi nâng cấp. `roy doctor` sẽ báo nếu daemon không tương thích.
 
 ## Quản lý phiên trong một cửa sổ
 
@@ -21,7 +23,8 @@ Roy là trình quản lý terminal trên máy của bạn. Roy không cài mô h
 | Tab / Ctrl+U | Bật hoặc tắt nhập tìm kiếm / xóa chữ đang nhập. |
 | b / w / i / d / a | Lọc phiên cần phản hồi / đang làm / rảnh / đã kết thúc hoặc thoát / hiện lại tất cả. Dùng khi không nhập tìm kiếm. |
 | C / O (chữ hoa) | Tạo Claude Code / Codex. Chọn thư mục khởi chạy hoặc dự án đã đăng ký rồi nhấn Enter. |
-| r hoặc Ctrl+R | Làm mới; Ctrl+R dùng được cả khi đang nhập tìm kiếm. |
+| o (chữ thường) | Nạp một lần và lọc Codex. Nhấn **a** để xem chung với Claude và các ô khác. |
+| r hoặc Ctrl+R | Làm mới Claude; Ctrl+R dùng được cả khi đang nhập tìm kiếm. |
 | Esc | Hủy, không chuyển ô. |
 
 **Đọc cột hành động:** **focus** trở lại ô có sẵn, không tạo tiến trình mới; **attach** nối Claude nền; **resume** mở lại hội thoại đủ điều kiện. Với **bind**, dùng lệnh liên kết dự án bên dưới rồi làm mới. **observe** chỉ xem: phiên tương tác bên ngoài vẫn thuộc terminal gốc. Claude chạy thủ công bên trong shell không tự biến shell thành ô Claude do Roy quản lý.
@@ -123,7 +126,11 @@ Dùng hành động ghi trên từng dòng của `roy list`. Thay `SHORT_ID` và
 
 Thư mục Claude phải khớp thư mục hiện tại hoặc một dự án đã đăng ký. Nếu kiểm tra phiên đang chạy không đáng tin cậy, Roy chặn cả `attach` lẫn `resume`. Kiểm tra `roy doctor` và khả năng chạy `claude agents --json --all` ở terminal ngoài; không công khai kết quả thô. Roy chỉ đọc tên tệp lịch sử dạng UUID trong `CLAUDE_CONFIG_DIR/projects` (mặc định `~/.claude/projects`), không mở nội dung hội thoại để đoán dự án.
 
-**Codex:** dùng `roy codex-resume UUID shop` khi đã biết đúng UUID và dự án. Lệnh này chuyển yêu cầu cho Codex; Roy không đọc lịch sử Codex bên ngoài. Nếu một ô Codex được mở bằng cùng UUID vẫn chạy trong dự án này, Roy chuyển về ô đó thay vì mở trùng.
+**Codex:** trong Hub, nhấn **o** để lấy tối đa 50 phiên Codex CLI mới cập nhật từ chỉ mục cục bộ của tài khoản hiện tại, giới hạn ở thư mục khởi chạy và dự án đã đăng ký. **partial** nghĩa là còn trang sau hoặc có dòng bị bỏ qua. **empty** nghĩa là không có dòng phù hợp trong chỉ mục. **unsupported** hoặc **unavailable** thì dùng CLI gốc. Nhấn **o** để cập nhật lại; đóng Hub sẽ bỏ danh sách.
+
+Roy dùng [Codex App Server](https://learn.chatgpt.com/docs/app-server) qua stdio, chưa phải giao diện CLI ổn định. Đã kiểm tra giao thức với 0.172.0-alpha.2; từ chối bản 0.x có x < 172 hoặc không nhận diện được. Roy yêu cầu `thread/list` với `useStateDbOnly` và `currentAccountOnly`, không quét tệp trò chuyện. CLI tự quản lý cấu hình và đăng nhập. Roy chỉ giữ UUID, thư mục và giờ cập nhật theo máy; không dùng tiêu đề hoặc trích đoạn mà CLI có thể gửi kèm. Giới hạn 5 giây và 2 MiB phản hồi cho mỗi lần dò.
+
+Dòng **observe** chỉ là lịch sử, không chứng minh phiên đã đóng hoặc đang chạy. Enter không tự mở lại. Nếu biết phiên đã kết thúc, dùng `roy codex-resume UUID shop` với đúng UUID và dự án. Nếu một ô Codex được mở bằng cùng UUID vẫn chạy trong dự án này, Roy chuyển về ô đó thay vì mở trùng.
 
 ## Bảng theo dõi cục bộ và API
 

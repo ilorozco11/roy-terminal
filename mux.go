@@ -41,7 +41,7 @@ type mux struct {
 	note                                string
 	screen                              *frame
 	picker                              *picker
-	probeBusy                           bool
+	probeBusy, codexBusy                bool
 }
 type tile struct {
 	rect
