@@ -23,10 +23,11 @@ type endpoint struct {
 	Key  []byte
 }
 type request struct {
-	Action, Provider, Cwd string
-	Args                  []string
-	Width, Height         int
-	Data                  []byte
+	Action, Provider, Cwd, NativeID string
+	Args                            []string
+	Width, Height                   int
+	Data                            []byte
+	Claude                          *claudeTarget `json:",omitempty"`
 }
 type answer struct {
 	Error string
@@ -130,11 +131,15 @@ func connect() (net.Conn, error) {
 		c.Close()
 		return nil, err
 	}
+	if err = negotiate(c); err != nil {
+		c.Close()
+		return nil, err
+	}
 	return c, nil
 }
 func connectOrStart() (net.Conn, error) {
-	if c, e := connect(); e == nil {
-		return c, nil
+	if c, e := connect(); e == nil || errors.Is(e, errDaemonMismatch) {
+		return c, e
 	}
 	exe, e := os.Executable()
 	if e != nil {
@@ -150,8 +155,8 @@ func connectOrStart() (net.Conn, error) {
 	for time.Now().Before(deadline) {
 		time.Sleep(25 * time.Millisecond)
 		var c net.Conn
-		if c, e = connect(); e == nil {
-			return c, nil
+		if c, e = connect(); e == nil || errors.Is(e, errDaemonMismatch) {
+			return c, e
 		}
 	}
 	return nil, fmt.Errorf("local daemon unavailable (%v); run roy _daemon in another terminal for diagnostics", e)
@@ -239,6 +244,7 @@ func (s *daemon) shutdown() {
 		m := s.hub
 		m.mu.Lock()
 		m.closing = true
+		m.closePicker()
 		var wg sync.WaitGroup
 		for _, w := range m.spaces {
 			for _, t := range w.tabs {
@@ -263,6 +269,9 @@ func (s *daemon) handle(c net.Conn) {
 		return
 	}
 	scanner := bufio.NewScanner(c)
+	if !acceptClient(c, scanner) {
+		return
+	}
 	_ = c.SetReadDeadline(time.Now().Add(4 * time.Second))
 	var req request
 	if !scanner.Scan() || json.Unmarshal(scanner.Bytes(), &req) != nil {
@@ -271,6 +280,9 @@ func (s *daemon) handle(c net.Conn) {
 	_ = c.SetReadDeadline(time.Time{})
 	m := s.hub
 	switch req.Action {
+	case "doctor":
+		_ = c.SetWriteDeadline(time.Now().Add(3 * time.Second))
+		_ = json.NewEncoder(c).Encode(inspectTools())
 	case "status":
 		m.mu.Lock()
 		rows := m.rows()
@@ -286,6 +298,28 @@ func (s *daemon) handle(c net.Conn) {
 			m.mu.Unlock()
 			_, _ = io.WriteString(c, "\x01Already attached. Detach the other client with Ctrl+B q.\r\n")
 			return
+		}
+		// Reserve this attachment while probing without the mux lock.
+		// Neither another client nor a pending Hub refresh may race it.
+		var fresh hubSnapshot
+		var target hubRow
+		var checkErr error
+		if req.Provider == "claude" && len(req.Args) != 0 {
+			if m.probeBusy {
+				m.mu.Unlock()
+				_, _ = io.WriteString(c, "\x01Claude refresh in progress; retry shortly.\r\n")
+				return
+			}
+			m.attached = true
+			m.mu.Unlock()
+			fresh, target, checkErr = checkClaudeRequest(req)
+			m.mu.Lock()
+			m.attached = false
+			if m.closing {
+				m.mu.Unlock()
+				_, _ = io.WriteString(c, "\x01Daemon is stopping.\r\n")
+				return
+			}
 		}
 		m.resize(req.Width, req.Height)
 		if req.Provider == "restore" || req.Provider == "focus" {
@@ -313,7 +347,15 @@ func (s *daemon) handle(c net.Conn) {
 				m.mu.Unlock()
 				return
 			}
-			if e := m.add('c', provider, req.Cwd, req.Args); e != nil {
+			e := checkErr
+			if e == nil {
+				if fresh.loaded {
+					e = m.openClaudeTarget(fresh, target)
+				} else {
+					e = m.launch('c', provider, req.Cwd, req.Args, req.NativeID)
+				}
+			}
+			if e != nil {
 				empty := m.current() == nil
 				m.mu.Unlock()
 				_, _ = io.WriteString(c, "\x01"+safe(e.Error())+"\r\n")
@@ -324,6 +366,8 @@ func (s *daemon) handle(c net.Conn) {
 			}
 		}
 		m.attached = true
+		m.paste = pasteState{}
+		m.inputHalted = false
 		m.prefix = false
 		m.help = false
 		m.note = ""
@@ -332,7 +376,9 @@ func (s *daemon) handle(c net.Conn) {
 		m.mu.Unlock()
 		defer func() {
 			m.mu.Lock()
+			m.closePicker()
 			m.attached = false
+			m.offset, m.frozen = 0, nil
 			m.screen = nil
 			empty := m.current() == nil
 			m.mu.Unlock()

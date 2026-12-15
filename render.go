@@ -8,9 +8,11 @@ import (
 )
 
 type frame struct {
-	lines    map[[2]int]string
-	versions map[*pane]uint64
-	cursor   string
+	lines      map[[2]int]string
+	versions   map[*pane]uint64
+	cursor     string
+	modes      inputModes
+	modesKnown bool
 }
 
 func safe(s string) string {
@@ -25,6 +27,26 @@ func safe(s string) string {
 	}, s)
 }
 func bar(label string, w int, color string) string {
+	// Handle non-ASCII project names as terminal columns, not bytes.
+	if strings.IndexFunc(label, func(r rune) bool { return r > 126 }) >= 0 {
+		text := safe(label)
+		width := uv.NewStyledString(text).UnicodeWidth()
+		if width > w {
+			runes := []rune(text)
+			lo, hi := 0, len(runes)
+			for lo < hi {
+				mid := (lo + hi + 1) / 2
+				if uv.NewStyledString(string(runes[:mid])).UnicodeWidth() <= w-1 {
+					lo = mid
+				} else {
+					hi = mid - 1
+				}
+			}
+			text = string(runes[:lo]) + "…"
+			width = uv.NewStyledString(text).UnicodeWidth()
+		}
+		return color + text + strings.Repeat(" ", max(0, w-width)) + "\x1b[0m"
+	}
 	var b strings.Builder
 	b.WriteString(color)
 	for _, r := range label {
@@ -81,6 +103,7 @@ func (m *mux) render() string {
 		out.WriteString("\x1b[0m\x1b[2J")
 	}
 	f := m.screen
+	f.projectModes(&out, m)
 	put := func(x, y int, line string) {
 		key := [2]int{x, y}
 		if f.lines[key] == line {
@@ -89,13 +112,24 @@ func (m *mux) render() string {
 		f.lines[key] = line
 		fmt.Fprintf(&out, "\x1b[%d;%dH%s", y, x, line)
 	}
+	if m.picker != nil {
+		m.drawPicker(put)
+		if out.Len() == 0 && f.cursor == "" {
+			return ""
+		}
+		f.cursor = ""
+		return "\x1b[?25l" + out.String()
+	}
 	put(1, 1, bar(m.heading(), m.width, "\x1b[1;38;5;231;48;5;236m"))
-	footer := " ^B  ? help   v / - split   Tab focus   c tab   N workspace   z zoom   q detach"
+	footer := " ^B  g sessions   ? help   v/- split   Tab focus   c tab   z zoom   q detach"
 	if m.note != "" {
 		footer = " " + m.note
 	}
 	if m.prefix {
-		footer = " ^B   v/- split  c tab  a Claude  o Codex  n/p tabs  w spaces  x close  q detach"
+		footer = " ^B   g sessions  a Claude  o Codex  v/- split  c tab  w spaces  x close  q detach"
+	}
+	if m.inputHalted {
+		footer = " Input stalled; partial input. ^B q to detach and inspect"
 	}
 	put(1, m.height, bar(footer, m.width, "\x1b[38;5;152;48;5;235m"))
 	cursor := f.cursor
@@ -103,6 +137,7 @@ func (m *mux) render() string {
 		cursor = ""
 		for i, l := range []string{
 			"  ROY TERMINAL     Prefix: Ctrl+B, then one key",
+			"  g         Session Hub: find, focus, attach, resume, choose project",
 			"  v / -     Split right / below       Tab         Focus next pane",
 			"  + / _     Grow / shrink split       z           Toggle zoom",
 			"  c         New tab                   n / p       Next / previous tab",
@@ -134,15 +169,25 @@ func (m *mux) render() string {
 			}
 			if p.closed.Load() {
 				label += "  exited  ^B x"
+			} else {
+				select {
+				case <-p.writeFailed:
+					label += "  input failed  ^B x"
+				default:
+				}
 			}
 			put(v.x, v.y, bar(label, v.w, color))
 			p.mu.Lock()
 			offset := 0
 			if active {
-				offset = min(m.offset, p.emu.ScrollbackLen())
+				offset = min(m.offset, max(0, len(m.frozen)-(v.h-1)))
 			}
 			for y := 0; y < v.h-1; y++ {
-				put(v.x, v.y+1+y, renderLine(p, y-offset, v.w))
+				if offset > 0 {
+					put(v.x, v.y+1+y, m.frozen[len(m.frozen)-(v.h-1)-offset+y])
+				} else {
+					put(v.x, v.y+1+y, renderLine(p, y, v.w))
+				}
 			}
 			if active {
 				cursor = ""

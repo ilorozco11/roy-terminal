@@ -1,4 +1,4 @@
-"""Linux-only foreground PTY regression test: layout replay and provider binding."""
+"""Linux foreground PTY regression entrypoint: layout, provider binding, Session Hub."""
 import json
 from pathlib import Path
 import subprocess
@@ -71,7 +71,20 @@ def run(exe):
         history.mkdir(parents=True)
         (history / (sid + ".jsonl")).write_text("private-data")
         cli("bind", sid, "demo")
+        # Repeated attach must focus the same, still-verified background job.
+        attach("attach", "short-id")
+        check(t.lines("args") == ["attach short-id"], "duplicate attach")
+        t.ui.key(b"q")
+        t.ui.proc.wait(timeout=3)
+        # A cached job handle cannot substitute for current provider evidence.
         live.write_text("[]")
+        t.ui = Tty([exe, "resume", sid], t.project, t.env)
+        t.clients.append(t.ui)
+        check(t.ui.proc.wait(timeout=5) != 0, "stale background handle accepted")
+        check(b"cannot be verified" in t.ui.drain(), "missing stale identity diagnostic")
+        check(t.lines("args") == ["attach short-id"], "unverified resume launched")
+        cli("stop")
+        time.sleep(.15)
         attach("resume", sid)
         t.ui.key(b"q")
         t.ui.proc.wait(timeout=3)
@@ -82,4 +95,7 @@ def run(exe):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]).resolve(strict=True))
+    from verify_claude_picker import run as verify_picker
+    binary = Path(sys.argv[1]).resolve(strict=True)
+    run(binary)
+    verify_picker(binary)

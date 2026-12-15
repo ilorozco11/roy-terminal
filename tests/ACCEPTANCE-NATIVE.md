@@ -36,6 +36,12 @@ chạy model thật. Script tự gọi `roy stop` trong HOME tạm ở cuối ca
    tương tác, không mở trùng, chặn dữ liệu không hợp lệ, kiểm argv/cwd của
    attach, bind, resume và không chạy ở thư mục đã bị thay bằng symlink.
 
+7. Chạy riêng bộ Session Hub: `python3 tests/verify_claude_picker.py ./dist/roy`.
+   Kiểm tra chuyển ô theo PID trên nhiều workspace, tìm đường dẫn tiếng Việt,
+   tạo UUID mới, không mở trùng khi nối lại, nhận diện đổi hội thoại, không
+   lộ nội dung, không mở nếu ID/PID/dự án thay đổi, đường dẫn là symlink,
+   CLI lỗi hoặc dữ liệu không rõ. Bộ này cũng chạy sau bài verify_restore.
+
 ## Hiểu đúng kết quả tốc độ
 
 Mỗi mức có 1, 5 hoặc 20 shell, một shell nhận phím, còn lại chờ. Dùng tab
@@ -76,7 +82,15 @@ Herdr App với TUI. Script này **không khởi động hoặc tải Herdr**.
   nhiều máy, giao thức trạng thái OSC 7501 và sự kiện. Test TUI nội bộ
   không chứng minh các khả năng đó. Xem [khác biệt trên Windows](https://herdr.dev/tui/docs/windows-beta/).
 
-## Kết quả đã ghi (Linux x64, bản thử 0.3.0)
+## Phạm vi kiểm thử bản 0.4.0
+
+Đã chạy kiểm tra Go, race detector, smoke HTTP, PTY Linux, phục hồi bố cục và
+16 tình huống Session Hub với CLI giả. Bản Windows x64 biên dịch chéo được,
+chưa chứng minh hành vi ConPTY, IME hay Claude Code đăng nhập thật trên máy đích.
+
+## Mốc đối chiếu cũ (Linux x64, bản thử 0.3.0)
+
+Các số bên dưới và tệp benchmark đi kèm **không phải kết quả của bản 0.4.0**.
 
 SHA-256 của binary: `6cad0e54fd7c70ca23d65476d9ca072ca4bad91befb904936fe75ddc7939bd28`.
 Lấy trung vị của từng chỉ số qua 3 lượt × 100 mẫu/mức, xem dữ liệu

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"slices"
@@ -35,9 +34,14 @@ type mux struct {
 	attached, closing                   bool
 	dirty                               chan struct{}
 	prefix, help                        bool
+	paste                               pasteState
+	inputHalted                         bool
 	offset                              int
+	frozen                              []string
 	note                                string
 	screen                              *frame
+	picker                              *picker
+	probeBusy                           bool
 }
 type tile struct {
 	rect
@@ -138,7 +142,7 @@ func (m *mux) tiles() []tile {
 	return []tile{{box, t.focus}}
 }
 func (m *mux) reflow() {
-	m.offset = 0
+	m.offset, m.frozen = 0, nil
 	for _, v := range m.tiles() {
 		v.p.resize(v.w, v.h-1)
 	}
@@ -162,6 +166,25 @@ func (m *mux) rows() []SessionRow {
 	return rows
 }
 func (m *mux) add(kind byte, provider, cwd string, args []string) error {
+	return m.launch(kind, provider, cwd, args, "")
+}
+
+// Called with the mux lock. A second request focuses the existing process,
+// including while its Claude metadata is not yet visible to other clients.
+func (m *mux) launch(kind byte, provider, cwd string, args []string, sid string) error {
+	sid, short, args, err := launchIdentity(provider, args, sid)
+	if err != nil {
+		return err
+	}
+	if p, conflict := m.owner(provider, sid, short); conflict {
+		return errors.New("conflicting session IDs; use Session Hub")
+	} else if p != nil {
+		if p.cwd != cwd {
+			return errors.New("session already open in another project; use Session Hub")
+		}
+		m.switchTo(p.id)
+		return nil
+	}
 	if len(m.rows()) >= maxPanes {
 		return fmt.Errorf("maximum %d panes", maxPanes)
 	}
@@ -181,6 +204,7 @@ func (m *mux) add(kind byte, provider, cwd string, args []string) error {
 	if e != nil {
 		return e
 	}
+	p.nativeID, p.shortID = sid, short
 	m.nextPane++
 	if kind == 'N' {
 		m.nextSpace++
@@ -238,7 +262,10 @@ func (m *mux) hotkey(key byte) bool {
 	case 'q', 'Q', 'd':
 		return true
 	case 2:
-		m.message(p.send([]byte{2}))
+		m.message(m.sendKeys(p, []byte{2}))
+		return false
+	case 'g':
+		m.openPicker()
 		return false
 	case '?':
 		m.help = !m.help
@@ -250,6 +277,11 @@ func (m *mux) hotkey(key byte) bool {
 		if key == 'o' {
 			provider = "codex"
 		}
+		if _, err := checkedPath(p.cwd); err != nil {
+			m.message(errors.New("Launch directory changed; use ^B g then C or O"))
+			return false
+		}
+		m.note = "Launch dir (not shell cd): " + safe(p.cwd) + "  | ^B g: choose project"
 		m.message(m.add('c', provider, p.cwd, nil))
 		return false
 	case 'w':
@@ -280,13 +312,26 @@ func (m *mux) hotkey(key byte) bool {
 		t.root.grow(p, -10)
 	case '[', ']':
 		p.mu.Lock()
-		n := p.emu.ScrollbackLen()
+		h := p.emu.Height()
+		if key == '[' && m.frozen == nil && p.emu.ScrollbackLen() > 0 {
+			// Freeze at most one pane's bounded history and viewport so ongoing
+			// child output cannot move the lines under the reader.
+			n := p.emu.ScrollbackLen()
+			m.frozen = make([]string, n+h)
+			for i := range m.frozen {
+				m.frozen[i] = renderLine(p, i-n, p.emu.Width())
+			}
+		}
+		n := len(m.frozen) - h
 		p.mu.Unlock()
 		step := max(1, (m.height-4)/2)
 		if key == ']' {
 			step = -step
 		}
 		m.offset = max(0, min(n, m.offset+step))
+		if m.offset == 0 {
+			m.frozen = nil
+		}
 		m.screen = nil
 		m.notify()
 		return false
@@ -300,8 +345,24 @@ func (m *mux) hotkey(key byte) bool {
 	m.reflow()
 	return false
 }
+
+// input runs in the sole client loop with m.mu held.
 func (m *mux) input(data []byte) bool {
 	for len(data) > 0 {
+		if m.inputHalted {
+			// After an explicit stall do not deliver a suffix to a partial command.
+			// Reattach to inspect the child before sending any more input.
+			for _, ch := range data {
+				if m.prefix && ch == 'q' {
+					return true
+				}
+				m.prefix = ch == 2
+			}
+			return false
+		}
+		if m.picker != nil {
+			return m.pickerInput(data)
+		}
 		if m.help {
 			m.help = false
 			m.screen = nil
@@ -316,20 +377,21 @@ func (m *mux) input(data []byte) bool {
 			data = data[1:]
 			continue
 		}
-		idx := bytes.IndexByte(data, 2)
+		idx := m.paste.prefixIndex(data)
 		ordinary := data
 		if idx >= 0 {
 			ordinary = data[:idx]
 		}
 		if len(ordinary) > 0 {
 			if m.offset != 0 || m.note != "" {
-				m.offset = 0
+				m.offset, m.frozen = 0, nil
 				m.note = ""
 				m.screen = nil
 				m.notify()
 			}
-			if err := m.current().focus.send(ordinary); err != nil {
+			if err := m.sendKeys(m.current().focus, ordinary); err != nil {
 				m.message(err)
+				return false
 			}
 		}
 		if idx < 0 {

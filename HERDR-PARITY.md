@@ -1,6 +1,6 @@
-# Roy Terminal 0.3 và Herdr: dùng được đến đâu?
+# Roy Terminal 0.4 và Herdr: dùng được đến đâu?
 
-So sánh với **[Herdr TUI](https://herdr.dev/tui/)**, không phải Herdr App, Herdr Core hay một dự án khác có tên gần giống. Roy có bộ quản lý terminal riêng viết bằng Go. Tài liệu này mô tả hành vi của mã nguồn 0.3, không phải cam kết tương thích giao thức, phím tắt hoặc tốc độ ngang Herdr.
+So sánh với **[Herdr TUI](https://herdr.dev/tui/)**, không phải Herdr App, Herdr Core hay một dự án khác có tên gần giống. Roy có bộ quản lý terminal riêng viết bằng Go. Tài liệu này mô tả hành vi của mã nguồn 0.4, không phải cam kết tương thích giao thức, phím tắt hoặc tốc độ ngang Herdr.
 
 ## Chọn đúng thao tác
 
@@ -8,14 +8,14 @@ So sánh với **[Herdr TUI](https://herdr.dev/tui/)**, không phải Herdr App,
 |---|---|---|
 | Tạm rời rồi quay lại đúng tiến trình | Ctrl+B rồi q, sau đó `roy tui` hoặc `roy focus P2` | Chỉ khi daemon và ô đó vẫn còn. Mỗi lần chỉ một giao diện nhập liệu. |
 | Chạy thêm agent mà vẫn giữ shell | Ctrl+B rồi a hoặc o. Muốn chia đôi thì dùng v hoặc - rồi chạy CLI trong shell mới. | Tên loại ô là chương trình **lúc mở**. Chạy Claude trong shell không biến loại ô của dashboard thành Claude. |
-| Tìm phiên cần trả lời | `roy list` ưu tiên các dòng Claude có trạng thái hiển thị `waiting` hoặc `blocked` | Đây là ảnh chụp lúc chạy lệnh, không phải hộp thư thời gian thực. Roy không tự duyệt yêu cầu. |
+| Chọn nhanh phiên cần trả lời | [Ctrl+B g](https://herdr.dev/tui/docs/keyboard/) rồi b; Enter để chuyển tới ô hoặc nối phiên đủ điều kiện. | Cập nhật sau mỗi lần dò khoảng 5 giây khi Hub mở. Roy không tự duyệt yêu cầu. |
 | Tiếp quản Claude đang chạy nền | `roy attach SHORT_ID` khi dòng đó cho phép `attach` | Dùng khả năng của Claude Code, không chiếm bàn phím terminal ngoài. Phiên ngoài dạng `interactive` chỉ quan sát. |
 | Tiếp tục sau khi tiến trình đã mất | `roy resume UUID` nếu đủ điều kiện; `roy codex-resume UUID NAME` với dự án đã đăng ký | CLI khôi phục hội thoại theo hỗ trợ của nó, không phục hồi biến shell, SSH hay tiến trình cũ. |
 | Dùng lại bố cục | Ctrl+B rồi s, sau đó `roy restore` khi không còn phiên Roy | Một bản lưu thủ công: workspace, tab, tỉ lệ, lựa chọn và zoom. Mở shell mới ở thư mục hiện tại cho **mọi** ô. Không lưu lệnh, thư mục cũ, màn hình hay ID agent trong bố cục. |
 | Theo dõi mà không nhập lệnh | `roy status` hoặc bảng chỉ đọc của `roy serve` | Chỉ các ô do Roy quản lý. Không tự nối vào Roy Agent Studio, không phải mọi hội thoại từ nhà cung cấp. |
 | Dùng máy Linux khác | `roy ssh user@host` | Chỉ mở SSH, không cài server từ xa, không đồng bộ sidebar nhiều máy hay tự nối lại sau mất mạng. |
 
-[Herdr phân biệt tách giao diện, khôi phục màn hình, tiếp tục agent và bàn giao tiến trình khi nâng cấp](https://herdr.dev/tui/docs/session-state/). Roy 0.3 chưa bàn giao PTY khi nâng cấp, không tự tiếp tục agent từ bố cục, không khôi phục màn hình từ đĩa. Hãy kết thúc công việc trước khi thay binary hoặc dừng daemon.
+[Herdr phân biệt tách giao diện, khôi phục màn hình, tiếp tục agent và bàn giao tiến trình khi nâng cấp](https://herdr.dev/tui/docs/session-state/). Roy 0.4 chưa bàn giao PTY khi nâng cấp, không tự tiếp tục agent từ bố cục, không khôi phục màn hình từ đĩa. Hãy kết thúc công việc trước khi thay binary hoặc dừng daemon.
 
 ## Phạm vi còn thiếu so với Herdr TUI
 
@@ -26,7 +26,9 @@ So sánh với **[Herdr TUI](https://herdr.dev/tui/)**, không phải Herdr App,
 
 ## Nhận diện Claude và Codex
 
-Nguồn thứ nhất của `roy list` là [`claude agents --json --all`](https://code.claude.com/docs/en/agent-view#list-sessions-as-json). `--all` thêm phiên nền đã kết thúc chứ không đảm bảo liệt kê mọi hội thoại từng tồn tại. `id` là mã ngắn của phiên nền; `sessionId` là UUID hội thoại. Trạng thái tiến trình (`busy`, `waiting`, `idle`) được ưu tiên hiển thị trước trạng thái công việc (`working`, `blocked`, `done`, `failed`, `stopped`). Một tiến trình còn sống có thể đã xong lượt cuối.
+Nguồn thứ nhất của `roy list` là [`claude agents --json --all`](https://code.claude.com/docs/en/agent-view#list-sessions-as-json). `--all` thêm phiên nền đã kết thúc chứ không đảm bảo liệt kê mọi hội thoại từng tồn tại. `id` là mã ngắn của phiên nền; `sessionId` là UUID hội thoại. Khi trạng thái công việc là **blocked**, ưu tiên báo cần phản hồi kể cả lúc tiến trình **idle**. Tiếp đến là **waiting**, trạng thái công việc, rồi mới tới **busy/idle**. Một tiến trình còn sống có thể đã xong lượt cuối.
+
+Khi Roy mở Claude mới, Roy cấp một UUID ngẫu nhiên bằng [--session-id](https://code.claude.com/docs/en/cli-reference). Danh sách chỉ kết hợp dữ liệu theo mã hội thoại, mã nối hoặc PID tiến trình Claude trực tiếp; không suy ra danh tính từ tên dự án. Nếu đổi hội thoại trong CLI, PID trực tiếp có thể giúp nhận ra thay đổi khi Hub làm mới. Trình bọc khởi tạo tiến trình con khác có thể không khớp. Roy không cài hook và không theo dõi hoạt động bên ngoài khi Hub đóng.
 
 Nguồn thứ hai là **tên tệp** dạng `<UUID>.jsonl` trong thư mục dự án của [Claude Code](https://code.claude.com/docs/en/sessions#where-transcripts-are-stored). Tệp đã bị dọn, phiên không lưu, cấu hình ở tài khoản khác hoặc thư mục không đọc được có thể không xuất hiện. Roy không giải mã đường dẫn dự án từ tên thư mục. Chỉ `bind` sau khi bạn biết UUID thuộc dự án nào.
 

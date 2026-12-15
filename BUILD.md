@@ -2,6 +2,12 @@
 
 Roy là chương trình Go chạy trực tiếp trên Windows x64 (ConPTY) hoặc Linux x64 (PTY). Không cần WSL, Node, tmux hay Herdr để chạy Roy. Claude Code, Codex và OpenSSH là CLI bên ngoài: cài riêng nếu cần. Bản Windows không phải trình giả lập Linux.
 
+## Thay đổi 0.4.0
+
+- Session Hub trong TUI: đi đến từng ô, tìm nhanh, lọc trạng thái Claude và chọn dự án.
+- Kiểm tra lại trước khi nối phiên; yêu cầu trùng trả về ô có sẵn. Không đổi hợp đồng API v1.
+- Kịch bản kiểm thử bổ sung dùng hai CLI giả và PTY Linux. Không bổ sung thư viện; bản này vẫn dùng các module Go trong go.mod.
+
 ## Dùng bản đã biên dịch
 
 Giải nén và kiểm tra SHA-256 trước khi chạy. Với gói tải từ GitHub Actions, so sánh với tệp `roy.exe.sha256` hoặc `roy.sha256`. Checksum kiểm tra lỗi truyền tệp, không phải chữ ký xác minh nhà phát hành.
@@ -85,7 +91,7 @@ Thay đổi module thì chạy `go mod tidy`, `go run scripts/notices.go`, xem l
 
 ## GitHub Actions
 
-`.github/workflows/ci.yml` chạy kiểm tra trên Ubuntu và Windows khi push nhánh, mở/cập nhật PR hoặc chạy thủ công. Mỗi hệ điều hành tự biên dịch executable và chạy kiểm thử PTY bằng tiến trình con thật: kiểm tra thiết bị terminal, nhập, đổi kích thước, thoát và lọc mã API. Smoke test kiểm tra CLI và API trên HOME tạm. Linux chạy thêm kịch bản đầu cuối trong `tests/verify_native.py` và `tests/verify_restore.py`.
+`.github/workflows/ci.yml` chạy kiểm tra trên Ubuntu và Windows khi push nhánh, mở/cập nhật PR hoặc chạy thủ công. Mỗi hệ điều hành tự biên dịch executable và chạy kiểm thử PTY bằng tiến trình con thật: kiểm tra thiết bị terminal, nhập, đổi kích thước, thoát và lọc mã API. Smoke test kiểm tra CLI và API trên HOME tạm. Linux chạy thêm các bài kiểm thử đầu cuối trong `tests/verify_native.py` và `tests/verify_restore.py`. Bài thứ hai gọi luôn bộ Session Hub; có thể chạy riêng bằng `python3 tests/verify_claude_picker.py ./dist/roy`.
 
 Artifact ZIP Windows và tar.gz Linux được giữ 2 ngày cho push nhánh mặc định, chạy thủ công hoặc tag phiên bản được bảo vệ. Kiểm tra tệp .sha256 cạnh gói trước khi giải nén. CI thông thường chỉ có quyền đọc nội dung. Riêng bước tạo bản nháp cần quyền ghi sau khi kiểm tra tag được bảo vệ dạng `vX.Y.Z` khớp phiên bản binary, commit đã vào nhánh mặc định, cả hai job native thành công và tên, checksum hai gói đúng. Cấu hình môi trường `release` với reviewer bắt buộc trong GitHub nếu cần duyệt trước khi tạo bản nháp. Không tự công bố, ký số hay triển khai.
 

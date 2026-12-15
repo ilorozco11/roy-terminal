@@ -335,6 +335,48 @@ def paste_and_scroll(t):
     print('PASS: scrollback retrieves prior text and returns to latest',flush=True)
 
 
+
+def keyboard_backpressure(binary):
+    # Use the unadorned entry point; unlike the canonical line-oriented fixture,
+    # this consumer intentionally stops reading while a large paste is sent.
+    run = Trial(binary)
+    try:
+        run.shell.write_text(r"""#!/usr/bin/python3
+import os, time, tty
+tty.setraw(0)
+os.write(1, b'\x1b[?2004h\x1b[?1hINPUT-READY')
+time.sleep(.45)
+with open(os.path.join(os.environ['HOME'], 'received'), 'wb') as f:
+    while True:
+        b = os.read(0, 16384)
+        if not b: break
+        f.write(b)
+        f.flush()
+""")
+        ui = Tty([binary], run.project, run.env)
+        run.clients.append(ui)
+        frame = bytearray()
+        until = time.monotonic() + 4
+        while b'INPUT-READY' not in frame and time.monotonic() < until:
+            frame += ui.drain(.03)
+        check(b'INPUT-READY' in frame and b'\x1b[?2004h' in frame and b'\x1b[?1h' in frame,
+              'active pane did not project keyboard modes')
+        body = ('Dĩ An!\n'.encode() * 65536)
+        data = b'\x1b[200~' + body + b'\x02q\x02x\x1b[201~'
+        ui.send(data)
+        dest = run.root / 'received'
+        until = time.monotonic() + 6
+        while time.monotonic() < until and (not dest.exists() or dest.stat().st_size < len(data)):
+            ui.drain(.03)
+        check(dest.exists() and dest.read_bytes() == data, 'slow reader: dropped or reordered paste')
+        ui.send(b'\x02q')
+        tail = ui.drain(1.5)
+        check(b'\x1b[?2004l' in tail and b'\x1b[?1l' in tail, 'detach left input modes active')
+        check(ui.proc.wait(timeout=3) == 0, 'failed to detach after paste')
+        print(f'PASS: bare roy, keyboard modes, {len(data)}-byte delayed paste and clean detach')
+    finally:
+        run.cleanup()
+
 def acceptance(binary):
     with trial(binary) as t:
         first = t.pids()[0]
@@ -450,15 +492,15 @@ exec "$HOME/shell"
         def cli(*args):
             return sp.run([binary,*args],env=t.env,cwd=t.root,check=True,
                           stdin=sp.DEVNULL,timeout=4,text=True,capture_output=True).stdout
-        def launch(*args, expected=None):
+        def launch(*args, expected=None, focus=False):
             prior = len(t.lines('commands'))
             ui=Tty([binary,*args],t.root,t.env)
             t.clients.append(ui)
-            if expected:
+            if expected or focus:
                 ui.drain(2,b'READY-')
                 ui.key(b'q')
             status = ui.proc.wait(timeout=3)
-            check((status==0)==bool(expected), f'wrong status {status} for {args}')
+            check((status==0)==bool(expected or focus), f'wrong status {status} for {args}')
             wanted = [str(t.project)+' '+expected] if expected else []
             check(t.lines('commands')[prior:]==wanted,f'wrong provider invocation for {args}')
         cli('add','demo',str(t.project))
@@ -478,9 +520,17 @@ exec "$HOME/shell"
         cli('bind',sid,'demo')
         (t.root/'live').write_text('invalid')
         launch('resume',sid)
+        # Reuse an attached pane only while its handle and PID are current.
+        live(bg)
+        launch('attach','agent-123',focus=True)
         live()
+        # The cached UUID alone cannot authorize either focus or resume.
+        launch('resume',sid)
+        cli('stop')
+        time.sleep(.15)
         launch('resume',sid,expected='--resume '+sid)
         launch('codex-resume',sid,'demo',expected='resume '+sid)
+        launch('codex-resume',sid.upper(),'demo',focus=True)
         t.project.rename(t.root/'previous')
         t.project.symlink_to(t.root/'previous',target_is_directory=True)
         launch('codex-resume',sid,'demo')
@@ -502,5 +552,6 @@ if __name__=='__main__':
         bench(target,args.samples,counts)
     else:
         check(target, 'supply path to binary, or --bench for a shell-only control')
+        keyboard_backpressure(target)
         acceptance(target)
         external_session_checks(target)

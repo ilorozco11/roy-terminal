@@ -66,6 +66,8 @@ jobs:
         run: |
           python tests/verify_native.py ./dist/roy
           python tests/verify_restore.py ./dist/roy
+          go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w -X main.ipcABI=previous" -o dist/roy-incompatible .
+          python tests/verify_upgrade.py ./dist/roy ./dist/roy-incompatible
 
       - name: Package tested binary, documentation and notices
         run: |

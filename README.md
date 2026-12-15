@@ -1,8 +1,28 @@
-# Roy Terminal 0.3
+# Roy Terminal 0.4
 
 Mở Claude Code, Codex, shell và SSH trong cùng một cửa sổ terminal. Chia màn hình để theo dõi nhiều việc, tách giao diện khi cần rời máy rồi quay lại đúng ô. **Windows chạy ConPTY, Linux chạy PTY riêng.** Không cần WSL, tmux hay Herdr.
 
 Roy là trình quản lý terminal trên máy của bạn. Roy không cài mô hình, không cấp tài khoản AI và không chuyển chương trình Linux thành ứng dụng Windows. Muốn dùng công cụ chỉ có trên Linux từ Windows, hãy mở SSH tới máy Linux của bạn.
+
+## Quản lý phiên trong một cửa sổ
+
+**Ctrl+B, nhả ra, rồi nhấn g** mở Session Hub. Mỗi ô ở mọi workspace và tab có một dòng, kể cả khi bạn đang phóng to ô khác. Ví dụ: đang ở Codex, nhấn **b** để xem Claude nào chờ bạn. Chọn dòng bằng phím mũi tên, nhấn **Enter** để quay lại ô đó. Roy không tự trả lời hoặc duyệt quyền.
+
+| Trong Session Hub | Tác dụng |
+|---|---|
+| ↑ / ↓ hoặc j / k | Chọn dòng. Khi đang nhập tìm kiếm, dùng mũi tên. |
+| / | Tìm theo mã ô, workspace/tab, loại CLI, trạng thái, tên dự án, đường dẫn, mã ngắn hoặc UUID. Gõ xong nhấn Enter ngay. |
+| Tab / Ctrl+U | Bật hoặc tắt nhập tìm kiếm / xóa chữ đang nhập. |
+| b / w / i / d / a | Lọc phiên cần phản hồi / đang làm / rảnh / đã kết thúc hoặc thoát / hiện lại tất cả. Dùng khi không nhập tìm kiếm. |
+| C / O (chữ hoa) | Tạo Claude Code / Codex. Chọn thư mục khởi chạy hoặc dự án đã đăng ký rồi nhấn Enter. |
+| r hoặc Ctrl+R | Làm mới; Ctrl+R dùng được cả khi đang nhập tìm kiếm. |
+| Esc | Hủy, không chuyển ô. |
+
+**Đọc cột hành động:** **focus** trở lại ô có sẵn, không tạo tiến trình mới; **attach** nối Claude nền; **resume** mở lại hội thoại đủ điều kiện. Với **bind**, dùng lệnh liên kết dự án bên dưới rồi làm mới. **observe** chỉ xem: phiên tương tác bên ngoài vẫn thuộc terminal gốc. Claude chạy thủ công bên trong shell không tự biến shell thành ô Claude do Roy quản lý.
+
+Hub chỉ dò Claude khi đang mở. Roy kiểm tra lại ID, PID, dự án và quyền tiếp tục trước khi nối hay mở lại. Khi không lấy được thông tin đáng tin cậy, các ô Roy vẫn chuyển được bằng **focus**. Mỗi lần dò đọc tối đa 8.192 mục trong thư mục lịch sử, nhận tối đa 4 MiB và 4.096 dòng phiên từ CLI. Khi thấy **history partial**, dùng `roy list` để tra cứu đầy đủ hơn. Mã phiên và đường dẫn xuất hiện tại máy, không được đưa vào API.
+
+> **Nâng cấp từ 0.3 hoặc bản preview cũ:** client sẽ từ chối kết nối và không dừng daemon nếu không cùng giao thức, phiên bản hoặc backend. Dùng lại tệp chạy cũ để nối phiên. Thay tệp chạy không thay được daemon cũ. Lưu việc, ghi lại các ID cần tiếp tục và chỉ đóng hết ô cũ khi an toàn. Sau khi daemon cũ đã dừng, chạy bản 0.4. Không dùng lệnh dừng nếu vẫn cần giữ tiến trình.
 
 ## Chạy lần đầu
 
@@ -13,7 +33,7 @@ Dùng bản x64 đúng hệ điều hành, mở thư mục chứa tệp đã gi�
 ```powershell
 Get-FileHash .\roy.exe -Algorithm SHA256
 .\roy.exe doctor
-.\roy.exe tui
+.\roy.exe
 ```
 
 **Linux, terminal tương tác:**
@@ -22,12 +42,16 @@ Get-FileHash .\roy.exe -Algorithm SHA256
 sha256sum ./roy
 chmod +x ./roy
 ./roy doctor
-./roy tui
+./roy
 ```
 
-Có thể dùng shell ngay, kể cả khi `doctor` báo `claude` hoặc `codex` là `not detected`. Để mở agent, cài và đăng nhập CLI tương ứng trên chính máy đó. `doctor` chỉ kiểm tra có tìm được chương trình, không kiểm tra đăng nhập, phiên bản hay hạn mức.
+Có thể dùng shell ngay, kể cả khi `doctor` báo `claude` hoặc `codex` là `not detected`. Để mở agent, cài và đăng nhập CLI tương ứng trên chính máy đó. `doctor` kiểm tra riêng client và daemon, không chạy agent và không kiểm tra đăng nhập hay hạn mức. Nếu hai bên khác nhau, ô mới dùng môi trường daemon. `roy build-info` in JSON gồm phiên bản, backend, giao thức IPC, revision và nền tảng.
 
 Phần dưới viết ngắn là `roy`. Nếu chưa đưa vào PATH, thay bằng `.\roy.exe` hoặc `./roy` khi đang ở thư mục chứa tệp; từ nơi khác, dùng đường dẫn tuyệt đối.
+
+Chỉ cần chạy `roy` để mở giao diện. Lệnh `roy tui` cũ vẫn dùng được.
+
+Khi dán đoạn dài, Roy chờ ứng dụng đọc tiếp nếu hàng đợi đầy. Nếu hiện **Input stalled**, có thể ứng dụng mới nhận một phần. Nhấn **Ctrl+B** rồi **q**, mở lại Roy và kiểm tra ô đang nhập trước khi tiếp tục. Đừng dán lại toàn bộ khi chưa kiểm tra.
 
 ### Thử trong một phút
 
@@ -45,6 +69,7 @@ Nhấn **Ctrl+B** trước **mỗi** phím trong bảng. Chữ hoa và chữ th�
 
 | Phím tiếp theo | Tác dụng |
 |---|---|
+| `g` | Mở Session Hub để tìm phiên, chọn dự án hoặc quay lại ô |
 | `?` | Mở trợ giúp; nhấn một phím để quay lại |
 | `v` / `-` | Chia ô, thêm shell bên phải / bên dưới |
 | `Tab` / `h j k l` | Sang ô kế / đi trái, xuống, lên, phải |
@@ -79,7 +104,7 @@ Sau khi tách bằng Ctrl+B rồi q, chạy `roy codex shop` hoặc `roy shell s
 
 ## Tìm và tiếp tục hội thoại
 
-**Ba danh sách phục vụ ba việc khác nhau:** `roy projects` liệt kê thư mục đã đăng ký, `roy status` liệt kê ô Roy, `roy list` kết hợp phiên Claude cục bộ với tên tệp lịch sử. `roy list shop` lọc không phân biệt hoa thường; `roy list waiting` giúp tìm phiên đang cần trả lời. Danh sách này có thể chứa đường dẫn và mã phiên riêng tư.
+Từ shell, có thể tra cứu riêng từng danh sách: `roy projects` liệt kê thư mục đã đăng ký, `roy status` liệt kê ô Roy, `roy list` kết hợp phiên Claude cục bộ với tên tệp lịch sử. `roy list shop` lọc không phân biệt hoa thường; `roy list waiting` giúp tìm phiên đang cần trả lời. Danh sách này có thể chứa đường dẫn và mã phiên riêng tư.
 
 Dùng hành động ghi trên từng dòng của `roy list`. Thay `SHORT_ID` và `UUID` bằng giá trị thực, không nhập nguyên chữ mẫu.
 
@@ -92,7 +117,7 @@ Dùng hành động ghi trên từng dòng của `roy list`. Thay `SHORT_ID` và
 
 Thư mục Claude phải khớp thư mục hiện tại hoặc một dự án đã đăng ký. Nếu kiểm tra phiên đang chạy không đáng tin cậy, Roy chặn cả `attach` lẫn `resume`. Kiểm tra `roy doctor` và khả năng chạy `claude agents --json --all` ở terminal ngoài; không công khai kết quả thô. Roy chỉ đọc tên tệp lịch sử dạng UUID trong `CLAUDE_CONFIG_DIR/projects` (mặc định `~/.claude/projects`), không mở nội dung hội thoại để đoán dự án.
 
-**Codex:** dùng `roy codex-resume UUID shop` khi đã biết đúng UUID và dự án. Lệnh này chuyển yêu cầu cho Codex; Roy chưa có danh sách lịch sử và bộ kiểm tra trùng phiên Codex tương đương Claude.
+**Codex:** dùng `roy codex-resume UUID shop` khi đã biết đúng UUID và dự án. Lệnh này chuyển yêu cầu cho Codex; Roy không đọc lịch sử Codex bên ngoài. Nếu một ô Codex được mở bằng cùng UUID vẫn chạy trong dự án này, Roy chuyển về ô đó thay vì mở trùng.
 
 ## Bảng theo dõi cục bộ và API
 
