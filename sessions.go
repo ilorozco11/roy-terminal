@@ -139,7 +139,15 @@ func probeClaude(parent context.Context) ([]agentMeta, bool) {
 func makeSessions(agents []agentMeta, available bool, history map[string]bool, d projectFile) ([]sessionLine, bool) {
 	var out []sessionLine
 	counts, shorts, unknown := map[string]int{}, map[string]int{}, map[string]bool{}
+	seenPID := make(map[int]bool)
 	for _, a := range agents {
+		if a.Pid != nil && a.Kind == "interactive" {
+			// Two identities for the same process cannot be safely reconciled.
+			if seenPID[*a.Pid] {
+				available = false
+			}
+			seenPID[*a.Pid] = true
+		}
 		a.SessionID = strings.ToLower(a.SessionID)
 		if (a.Kind != "interactive" && a.Kind != "background") || !validPath(a.Cwd) ||
 			(a.SessionID != "" && !validUUID.MatchString(a.SessionID)) ||
@@ -240,8 +248,15 @@ func claudeSessions(d projectFile, args []string) error {
 	if !ok {
 		fmt.Fprintln(os.Stderr, "Live view unavailable or incomplete. Claude resume/attach disabled.")
 	}
+	here, e := os.Getwd()
+	if e != nil {
+		return e
+	}
 	if op == "list" {
 		for _, r := range rows {
+			if r.action != "bind" && r.cwd != here && d.alias(r.cwd) == "" {
+				r.action = "observe"
+			}
 			line := strings.Join([]string{r.provider, r.status, r.action, r.id, r.sid, d.alias(r.cwd), safe(r.cwd)}, "  ")
 			if strings.Contains(strings.ToLower(line), strings.ToLower(id)) {
 				fmt.Println(line)
@@ -258,14 +273,13 @@ func claudeSessions(d projectFile, args []string) error {
 			matches = append(matches, r)
 		}
 	}
-	if len(matches) != 1 || matches[0].action != op {
+	// A live interactive session may only be focused if the daemon proves
+	// it owns that exact PID. It must never start a duplicate process.
+	if len(matches) != 1 || (matches[0].action != op &&
+		!(op == "resume" && matches[0].provider == "interactive" && matches[0].pid > 0)) {
 		return errors.New("no unique eligible session; use roy list")
 	}
 	r := matches[0]
-	here, e := os.Getwd()
-	if e != nil {
-		return e
-	}
 	if d.alias(r.cwd) == "" && r.cwd != here {
 		return errors.New("untrusted directory; register the project first")
 	}
@@ -277,5 +291,6 @@ func claudeSessions(d projectFile, args []string) error {
 	if op == "resume" {
 		command = []string{"--resume", r.sid}
 	}
-	return attachClient(request{Action: "tui", Provider: "claude", Cwd: path, Args: command, NativeID: r.sid})
+	return attachClient(request{Action: "tui", Provider: "claude", Cwd: path, Args: command, NativeID: r.sid,
+		Claude: &claudeTarget{Source: r.provider, Short: r.id, PID: r.pid, Project: d.alias(r.cwd)}})
 }

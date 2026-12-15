@@ -104,12 +104,15 @@ type pane struct {
 	id, provider, cwd string
 	// Session references are private daemon state only, never exported by rows().
 	nativeID, shortID string
+	backgroundPID     int // PID of attached Claude job, not the local attach client
 	pt                pty.Pty
 	cmd               *pty.Cmd
 	emu               *vt.Emulator
 	mu                sync.Mutex // protects the emulator, including scrollback, never a network write
 	done              chan struct{}
 	input             chan []byte
+	writeFailed       chan struct{}
+	modes             inputModes // protected by mu
 	stopOnce          sync.Once
 	closed            atomic.Bool
 	version           atomic.Uint64
@@ -143,7 +146,8 @@ func openPane(id, provider, cwd string, args []string, w, h int, notify func()) 
 	if unix, ok := pt.(pty.UnixPty); ok {
 		_ = unix.Slave().Close()
 	}
-	p := &pane{id: id, provider: provider, cwd: cwd, pt: pt, cmd: cmd, emu: vt.NewEmulator(w, h), notify: notify, done: make(chan struct{}), input: make(chan []byte, 64)}
+	p := &pane{id: id, provider: provider, cwd: cwd, pt: pt, cmd: cmd, emu: vt.NewEmulator(w, h), notify: notify, done: make(chan struct{}), input: make(chan []byte, 64), writeFailed: make(chan struct{})}
+	p.installModeTracking()
 	p.emu.SetScrollbackSize(300)
 	p.version.Store(1)
 	go p.readOutput()
@@ -194,8 +198,15 @@ func (p *pane) writeInput() {
 		case <-p.done:
 			return
 		case b := <-p.input:
-			if _, err := p.pt.Write(b); err != nil {
-				return
+			for len(b) > 0 {
+				n, err := p.pt.Write(b)
+				if err != nil || n <= 0 {
+					close(p.writeFailed)
+					p.version.Add(1)
+					p.notify()
+					return
+				}
+				b = b[n:]
 			}
 		}
 	}
@@ -208,12 +219,17 @@ func (p *pane) send(b []byte) error {
 		return errors.New("pane has exited; Ctrl+B x closes it")
 	}
 	select {
+	case <-p.writeFailed:
+		return io.ErrClosedPipe
+	default:
+	}
+	select {
 	case p.input <- append([]byte(nil), b...):
 		return nil
 	case <-p.done:
 		return io.ErrClosedPipe
 	default:
-		return errors.New("pane input busy; input not sent")
+		return errInputBusy
 	}
 }
 

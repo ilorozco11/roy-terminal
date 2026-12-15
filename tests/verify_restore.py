@@ -71,12 +71,18 @@ def run(exe):
         history.mkdir(parents=True)
         (history / (sid + ".jsonl")).write_text("private-data")
         cli("bind", sid, "demo")
-        live.write_text("[]")
-        # A still-running attach owns this conversation; don't launch twice.
-        attach("resume", sid)
-        check(t.lines("args")==["attach short-id"],"duplicate attach/resume")
+        # Repeated attach must focus the same, still-verified background job.
+        attach("attach", "short-id")
+        check(t.lines("args") == ["attach short-id"], "duplicate attach")
         t.ui.key(b"q")
         t.ui.proc.wait(timeout=3)
+        # A cached job handle cannot substitute for current provider evidence.
+        live.write_text("[]")
+        t.ui = Tty([exe, "resume", sid], t.project, t.env)
+        t.clients.append(t.ui)
+        check(t.ui.proc.wait(timeout=5) != 0, "stale background handle accepted")
+        check(b"cannot be verified" in t.ui.drain(), "missing stale identity diagnostic")
+        check(t.lines("args") == ["attach short-id"], "unverified resume launched")
         cli("stop")
         time.sleep(.15)
         attach("resume", sid)

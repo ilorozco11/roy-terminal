@@ -8,9 +8,11 @@ import (
 )
 
 type frame struct {
-	lines    map[[2]int]string
-	versions map[*pane]uint64
-	cursor   string
+	lines      map[[2]int]string
+	versions   map[*pane]uint64
+	cursor     string
+	modes      inputModes
+	modesKnown bool
 }
 
 func safe(s string) string {
@@ -101,6 +103,7 @@ func (m *mux) render() string {
 		out.WriteString("\x1b[0m\x1b[2J")
 	}
 	f := m.screen
+	f.projectModes(&out, m)
 	put := func(x, y int, line string) {
 		key := [2]int{x, y}
 		if f.lines[key] == line {
@@ -124,6 +127,9 @@ func (m *mux) render() string {
 	}
 	if m.prefix {
 		footer = " ^B   g sessions  a Claude  o Codex  v/- split  c tab  w spaces  x close  q detach"
+	}
+	if m.inputHalted {
+		footer = " Input stalled; partial input. ^B q to detach and inspect"
 	}
 	put(1, m.height, bar(footer, m.width, "\x1b[38;5;152;48;5;235m"))
 	cursor := f.cursor
@@ -163,6 +169,12 @@ func (m *mux) render() string {
 			}
 			if p.closed.Load() {
 				label += "  exited  ^B x"
+			} else {
+				select {
+				case <-p.writeFailed:
+					label += "  input failed  ^B x"
+				default:
+				}
 			}
 			put(v.x, v.y, bar(label, v.w, color))
 			p.mu.Lock()

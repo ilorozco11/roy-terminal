@@ -172,7 +172,9 @@ func (m *mux) activatePicker() {
 	}
 	switch r.action {
 	case "focus":
-		if m.switchTo(r.pane) {
+		if r.provider == "claude" && r.pid > 0 && (r.sid != "" || r.id != "") {
+			m.refreshPicker(&r)
+		} else if m.switchTo(r.pane) {
 			m.closePicker()
 		}
 	case "new":
@@ -180,7 +182,8 @@ func (m *mux) activatePicker() {
 		// directories or symlink substitutions before launching the provider.
 		if r.cwd != h.base {
 			d, err := loadProjects()
-			if err != nil || d.alias(r.cwd) == "" || d.alias(r.cwd) != r.project {
+			path, lookupErr := d.lookup(r.project)
+			if err != nil || lookupErr != nil || path != r.cwd {
 				h.message = "Project changed. Refresh with r"
 				return
 			}
