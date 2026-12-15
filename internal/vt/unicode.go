@@ -47,10 +47,10 @@ func (e *Emulator) printRune(r rune) {
 		return
 	}
 	x := e.X - 1
-	if e.wrap {
-		x++
+	if e.wrapX != 0 {
+		x = e.wrapX - 1
 	}
-	if x >= 0 {
+	if x >= 0 && x < len(e.rows[e.Y]) {
 		row := e.rows[e.Y]
 		if x > 0 && row[x-1].Width == 2 {
 			x--
@@ -62,10 +62,28 @@ func (e *Emulator) printRune(r rune) {
 			if prev.Content == "" || len(prev.Content)+utf8.RuneLen(r) > maxClusterBytes {
 				return
 			}
+			row = e.editRow(e.Y)
+			prev = &row[x]
 			if prev.Width == 1 && (r == 0xfe0f || r == 0x20e3 || flag || joined && wide(r)) {
 				if x+1 >= e.w {
+					// A split flag/keycap may become wide only after its first
+					// rune reached the margin. Move it intact, like a wide rune.
+					if e.nowrap || e.w < 2 {
+						return
+					}
+					glyph := Cell{Width: 2, Style: prev.Style, Content: e.glyph(prev.Content, r)}
+					e.erase(row, x, x+1)
+					e.X = 0
+					e.index(false)
+					if e.insert {
+						e.shift(2, true)
+					}
+					row = e.editRow(e.Y)
+					e.erase(row, 0, 2)
+					row[0], row[1] = glyph, Cell{}
+					e.advance(2)
 					return
-				} // never expand into the next pane
+				}
 				e.erase(row, x+1, x+2)
 				row[x+1] = Cell{}
 				prev.Width = 2
@@ -85,13 +103,16 @@ func (e *Emulator) printRune(r rune) {
 }
 func firstRune(s string) rune { r, _ := utf8.DecodeRuneInString(s); return r }
 func (e *Emulator) advance(x int) {
-	e.X, e.wrap = min(x, e.w-1), x >= e.w
+	e.X, e.wrapX = min(x, e.w-1), 0
+	if x >= e.w {
+		e.wrapX = x
+	}
 }
 func (e *Emulator) put(r rune, width int) {
 	if width > e.w {
 		return
 	}
-	if e.wrap || e.X+width > e.w {
+	if e.wrapX != 0 || e.X+width > e.w {
 		if !e.nowrap {
 			e.X = 0
 			e.index(false)
@@ -102,7 +123,7 @@ func (e *Emulator) put(r rune, width int) {
 	if e.insert {
 		e.shift(width, true)
 	}
-	row, x := e.rows[e.Y], e.X
+	row, x := e.editRow(e.Y), e.X
 	if x > 0 && row[x-1].Width == 2 {
 		row[x-1] = Cell{}
 	}

@@ -62,7 +62,7 @@ func codexList(in io.Writer, out io.Reader, dirs []string) ([]sessionLine, strin
 	const maxBytes = 2 << 20
 	s := bufio.NewScanner(io.LimitReader(out, maxBytes))
 	s.Buffer(make([]byte, 8192), maxBytes)
-	if _, err := io.WriteString(in, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"roy_terminal","version":"0.4.0"}}}`+"\n"); err != nil {
+	if _, err := io.WriteString(in, `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"roy_terminal","version":"`+version+`"}}}`+"\n"); err != nil {
 		return nil, unavailable
 	}
 	init, ok := codexReply(s, 1)

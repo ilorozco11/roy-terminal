@@ -69,9 +69,17 @@ func TestCodexHubProviderIsolation(t *testing.T) {
 	h := &picker{codex: codexCatalog{rows: []sessionLine{r}}, filter: "codex"}
 	m.picker = h
 	m.buildPicker()
-	if len(h.rows) != 1 || h.rows[0].pane != b.id || h.rows[0].action != "focus" {
-		t.Fatal("managed Codex pane duplicated or misidentified")
+	if len(h.rows) != 2 || h.rows[0].pane != b.id || h.rows[0].action != "focus" ||
+		h.rows[0].sid != "" || strings.Contains(h.rows[0].match, testHubID) || h.rows[1].action != "observe" {
+		t.Fatal("launch metadata shadowed a Codex history entry")
 	}
+	h.query = testHubID
+	m.filterPicker()
+	if len(h.rows) != 1 || h.rows[0].action != "observe" || h.rows[0].pane != "" {
+		t.Fatal("UUID search matched a managed Codex pane")
+	}
+	h.query = ""
+	h.rows = nil
 	b.closed.Store(true)
 	m.buildPicker()
 	if len(h.rows) != 2 || h.rows[1].action != "observe" || h.rows[1].tool() != "codex" {

@@ -196,6 +196,9 @@ func (m *mux) managedRows(s hubSnapshot, aliases map[string]string) []hubRow {
 			for _, p := range t.root.panes() {
 				r := hubRow{key: "pane:" + p.id, pane: p.id, source: w.id + "/" + t.id + "/" + p.id,
 					sessionLine: sessionLine{provider: p.provider, status: p.status(), cwd: p.cwd, action: "focus", sid: p.nativeID, id: p.shortID}}
+				if p.provider == "codex" {
+					r.sid, r.id, r.reason = "", "", "pane only"
+				}
 				if p.closed.Load() {
 					// Keep the old screen accessible without shadowing a live or
 					// resumable conversation when searching its UUID.

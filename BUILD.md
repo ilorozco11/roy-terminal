@@ -1,16 +1,17 @@
 # Roy Terminal · Build, CI và dashboard
 
-> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
+> **0.4.1 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
 
 Roy là chương trình Go chạy trực tiếp trên Windows x64 (ConPTY) hoặc Linux x64 (PTY). Không cần WSL, Node, tmux hay Herdr để chạy Roy. Claude Code, Codex và OpenSSH là CLI bên ngoài: cài riêng nếu cần. Bản Windows không phải trình giả lập Linux.
 
-## Thay đổi 0.4.0
+## Thay đổi 0.4.1
 
-- Session Hub trong TUI: đi đến từng ô, tìm nhanh, lọc trạng thái Claude và chọn dự án.
-- Kiểm tra lại trước khi nối phiên; yêu cầu trùng trả về ô có sẵn. Không đổi hợp đồng API v1.
-- Kịch bản kiểm thử bổ sung dùng hai CLI giả và PTY Linux. Bản thử nghiệm thay các thư viện ngoài bằng mã xử lý PTY, VT và điều khiển terminal trong thư mục nội bộ. go.mod chỉ khai báo module Roy và phiên bản Go.
+- Dùng `roy build-info` kiểm tra IPC 6. Không dùng chung daemon với các bản cũ. Phiên đang chạy vẫn cần bản cũ để lưu việc và đóng ô.
+- Roy xác minh lại phiên Claude trước khi nối. Với Codex, UUID lúc mở không chứng minh ô nào đang giữ cuộc trò chuyện, nên Roy không tự chọn ô theo UUID. API v1 không thay đổi.
+- Khi còn ô Codex đang chạy trong Roy, hãy chọn ô đó trực tiếp. Roy từ chối `codex-resume` trong trường hợp này; mở ô Codex mới vẫn được.
+- Khi chương trình chính thoát, Roy ngừng nhận phím rồi đợi tối đa một giây để đọc nốt đầu ra. Việc này không giữ các tiến trình con chạy dài sau khi chương trình chính đã thoát.
 
 ## Dùng bản đã biên dịch
 
@@ -21,7 +22,7 @@ Giải nén và kiểm tra SHA-256 trước khi chạy. Với gói thử nghiệ
 Get-FileHash .\roy.exe -Algorithm SHA256
 .\roy.exe --version
 .\roy.exe doctor
-.\roy.exe tui
+.\roy.exe
 ```
 
 ```sh
@@ -30,7 +31,7 @@ sha256sum -c roy.sha256
 chmod +x roy
 ./roy --version
 ./roy doctor
-./roy tui
+./roy
 ```
 
 Trên Windows, Roy dựa vào ACL riêng của hồ sơ người dùng để bảo vệ `%USERPROFILE%\.roy-terminal\native\endpoint.json` chứa khóa IPC. Không đặt thư mục này trên ổ dùng chung, đồng bộ hoặc cấp quyền đọc cho tài khoản khác. Khóa IPC và mã chỉ đọc của dashboard là hai thông tin khác nhau.
@@ -80,6 +81,9 @@ go version -m dist/roy
 python3 -B scripts/smoke.py ./dist/roy
 python3 -B tests/verify_native.py ./dist/roy
 python3 -B tests/verify_restore.py ./dist/roy  # gồm cả verify_claude_picker.py
+python3 -B tests/verify_codex_picker.py ./dist/roy
+go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w -X main.ipcABI=5" -o dist/roy-incompatible .
+python3 -B tests/verify_upgrade.py ./dist/roy ./dist/roy-incompatible
 ```
 
 Trên Windows x64, trong PowerShell:
@@ -97,11 +101,28 @@ go version -m dist/roy.exe
 python -B scripts/smoke.py dist/roy.exe
 ```
 
-Kỳ vọng `go list -m all` chỉ có roy-terminal; `go version -m` không có dòng dep. CI kiểm tra trên Linux và Windows. Với push vào nhánh preview/zero-deps hoặc chạy thủ công, tải artifact chưa ký trong 1 ngày. PR chỉ kiểm tra, không tải artifact, không phát hành công khai. Việc cài toolchain và GitHub Actions có thể cần mạng; mã Go tự biên dịch ngoại tuyến khi đã có compiler. Không tự suy ra CI đã chạy từ việc có file workflow.
+Kỳ vọng `go list -m all` chỉ có roy-terminal; `go version -m` không có dòng dep. CI kiểm tra trên Linux và Windows. Với push vào nhánh preview/zero-deps hoặc chạy thủ công, tải artifact chưa ký trong 1 ngày. PR chạy thử đường đóng gói release, giữ hai artifact ứng viên trong 1 ngày nhưng không đăng Release. Việc cài toolchain và GitHub Actions có thể cần mạng; mã Go tự biên dịch ngoại tuyến khi đã có compiler. Không tự suy ra CI đã chạy từ việc có file workflow.
+
+## Phát hành qua tag
+
+1. Đặt `const version` trong `main.go` và cập nhật tài liệu cho phiên bản mới. Gộp thay đổi vào `main`, đợi CI xanh. Tag phải là **vX.Y.Z** khớp chính xác với phiên bản trong tệp chạy, không có số 0 thừa hay hậu tố.
+2. Ví dụ dưới đây chỉ dùng khi `origin/main` đã chứa workflow này, phiên bản là **0.4.1** và tag chưa tồn tại. Kiểm tra commit trước khi tạo tag.
+
+   ```sh
+   git fetch origin main
+   git log -1 --oneline origin/main
+   git tag -a v0.4.1 origin/main -m "Roy Terminal 0.4.1"
+   git push origin refs/tags/v0.4.1
+   ```
+
+3. Trong **Actions**, chờ cả Windows x64 và Linux x64 qua kiểm thử và job **Publish verified native packages** hoàn tất. Job này chỉ chạy khi push tag mới, kiểm tra commit thuộc lịch sử `main` và tag chưa bị chuyển. Push nhánh, PR và **Run workflow** không phát hành.
+4. Trong [Releases](https://github.com/ilorozco11/roy-terminal/releases), chọn **Assets**. Windows tải thẳng `roy.exe`; hoặc tải `Roy-Terminal-vX.Y.Z-windows-x64.zip` hay `Roy-Terminal-vX.Y.Z-linux-x64.zip` để có tài liệu. Mỗi tệp có bản đối chiếu `.sha256`. Cần quyền đọc repo riêng. Tệp chưa ký; không bỏ qua cảnh báo bảo mật.
+
+CI không ghi đè Release hay bản nháp có sẵn. GitHub CLI tạo nháp, tải tệp rồi mới công bố. Nếu gián đoạn, kiểm tra nháp và các tệp trước khi xử lý. Chỉ chạy lại **Re-run all jobs** khi tag vẫn đúng commit và không có Release/nháp trùng. Với mã nguồn sửa mới, tăng phiên bản và tạo tag mới, không di chuyển tag cũ.
 
 ## Gói preview có thể tái lập
 
-Trong Actions, chọn lần chạy thành công trên đúng commit, tải artifact theo hệ điều hành và giải nén lớp ZIP ngoài. Xác minh SHA-256 của ZIP bên trong với tệp cùng tên đuôi `.sha256`. Giải nén ZIP này vào thư mục mới, đối chiếu `build-info.json` và `roy build-info`: revision phải trùng SHA 40 ký tự của checkout, backend là `stdlib-preview`, IPC là `5`. Gói **chưa ký** (`signed: false`); checksum không thay thế xác minh nguồn tải. `--version` vẫn chỉ in phiên bản để tương thích với công cụ cũ.
+Trong Actions, chọn lần chạy thành công trên đúng commit, tải artifact theo hệ điều hành và giải nén lớp ZIP ngoài. Xác minh SHA-256 của ZIP bên trong với tệp cùng tên đuôi `.sha256`. Giải nén ZIP này vào thư mục mới, đối chiếu `build-info.json` và `roy build-info`: revision phải trùng SHA 40 ký tự của checkout, backend là `stdlib-preview`, IPC là `6`. Gói **chưa ký** (`signed: false`); checksum không thay thế xác minh nguồn tải. `--version` vẫn chỉ in phiên bản để tương thích với công cụ cũ.
 
 Tái lập từ **checkout Git sạch, đúng commit**, Go như go.mod và Python 3.13. Giữ các biến build ngoại tuyến ở trên. Dùng shell bash trên Linux x64 hoặc Git Bash trên Windows x64:
 
@@ -114,6 +135,10 @@ python -B tests/verify_package.py
 python -B scripts/package_preview.py "dist/$exe"
 (cd dist/packages && sha256sum --check *.sha256)
 ```
+
+Để thử đúng cách đóng gói Release mà không đăng lên GitHub, thêm `--release-tag v0.4.1` vào lệnh `package_preview.py` ở trên khi tệp chạy báo phiên bản 0.4.1. Khi đó `build-info.json` có `channel: release`, còn backend của phiên bản này vẫn là `stdlib-preview`.
+
+Script đóng gói cần Go trên máy đích để chạy `TestPackagedShell` với **chính tệp vừa giải nén**. Nó mở Roy không đối số trong PTY với `/bin/sh` (Linux) hoặc ConPTY với `cmd.exe` (Windows), kiểm tra phản hồi từ shell, tách bằng Ctrl+B q rồi kiểm tra ô còn chạy qua API v1. Lệnh `go test ./...` riêng lẻ bỏ qua bài này khi không có tệp đóng gói; không đặt `ROY_PACKAGED_EXE` bằng tay. Người dùng chỉ chạy Roy không cần cài Go hay Python.
 
 CI so sánh hai lần build và kiểm thử lại binary trích từ gói. ZIP bên trong dùng thứ tự, quyền và mốc thời gian cố định, không nén; lớp lưu trữ của Actions có nén và không thuộc checksum này. Build trực tiếp không truyền revision sẽ ghi `local`, không phải artifact của CI.
 

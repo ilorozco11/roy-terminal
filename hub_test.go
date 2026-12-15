@@ -23,7 +23,6 @@ func TestHubPrivateIdentityAndDedup(t *testing.T) {
 	}{
 		{"claude", []string{"--resume", strings.ToUpper(testHubID)}, a},
 		{"claude", []string{"attach", "bg-demo"}, a},
-		{"codex", []string{"resume", strings.ToUpper(testHubID)}, b},
 	} {
 		if err := m.add('c', tc.tool, a.cwd, tc.args); err != nil || m.current().focus != tc.expect || len(m.rows()) != 2 {
 			t.Fatal("did not return to matching pane", tc.args, err)
@@ -44,6 +43,39 @@ func TestHubPrivateIdentityAndDedup(t *testing.T) {
 	a.closed.Store(true)
 	if p, _ := m.owner(a.provider, a.nativeID, a.shortID); p != nil {
 		t.Fatal("exited pane still owns conversation")
+	}
+}
+
+func TestCodexResumeDoesNotReuseLaunchIdentity(t *testing.T) {
+	m, a, b := regressionMux(t)
+	a.provider, a.nativeID = "codex", testHubID // simulated stale launch metadata
+	other := "22222222-3456-7890-1234-567890123456"
+	for _, sid := range []string{strings.ToUpper(testHubID), other} {
+		args := []string{"resume", sid}
+		id, short, argv, err := launchIdentity("codex", args, "")
+		if err != nil || id != "" || short != "" || len(argv) != 2 || argv[1] != sid {
+			t.Fatalf("Codex UUID should be argv only: %v %v %v %v", id, short, argv, err)
+		}
+		if p, _ := m.owner("codex", sid, ""); p != nil {
+			t.Fatal("claimed ownership of an unverified Codex thread")
+		}
+		for _, dir := range []string{a.cwd, "another-project"} {
+			err := m.add('c', "codex", dir, args)
+			if err == nil || !strings.Contains(err.Error(), "roy focus") || m.current().focus != b || len(m.rows()) != 2 {
+				t.Fatalf("unverified Codex resume changed focus or started a duplicate: %v", err)
+			}
+		}
+	}
+	if _, _, _, err := launchIdentity("codex", []string{"resume", "not-an-id"}, ""); err == nil {
+		t.Fatal("invalid Codex UUID accepted")
+	}
+	a.nativeID = "" // a fresh pane also has no trustworthy current identity
+	if !m.hasLiveCodex() || !m.switchTo(a.id) || m.current().focus != a {
+		t.Fatal("missing live Codex guard or explicit pane focus")
+	}
+	a.closed.Store(true)
+	if m.hasLiveCodex() {
+		t.Fatal("exited Codex still blocks resume")
 	}
 }
 

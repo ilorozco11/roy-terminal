@@ -4,7 +4,7 @@ import "strconv"
 
 func clamp(v, lo, hi int) int { return min(max(lo, v), hi) }
 func (e *Emulator) home() {
-	e.X, e.Y, e.wrap = 0, 0, false
+	e.X, e.Y, e.wrapX = 0, 0, 0
 	if e.origin {
 		e.Y = e.top
 	}
@@ -102,7 +102,7 @@ func (e *Emulator) command(final byte, seq []byte) {
 		}
 		return
 	}
-	e.wrap = false
+	e.wrapX = 0
 	switch final {
 	case 'A', 'F':
 		e.moveY(-n)
@@ -143,18 +143,18 @@ func (e *Emulator) command(final byte, seq []byte) {
 	case 'J':
 		switch params[0] {
 		case 0:
-			e.erase(e.rows[e.Y], e.X, e.w)
-			for _, row := range e.rows[e.Y+1:] {
-				e.erase(row, 0, e.w)
+			e.erase(e.editRow(e.Y), e.X, e.w)
+			for y := e.Y + 1; y < e.h; y++ {
+				e.erase(e.editRow(y), 0, e.w)
 			}
 		case 1:
-			for _, row := range e.rows[:e.Y] {
-				e.erase(row, 0, e.w)
+			for y := 0; y < e.Y; y++ {
+				e.erase(e.editRow(y), 0, e.w)
 			}
-			e.erase(e.rows[e.Y], 0, e.X+1)
+			e.erase(e.editRow(e.Y), 0, e.X+1)
 		case 2:
-			for _, row := range e.rows {
-				e.erase(row, 0, e.w)
+			for y := range e.rows {
+				e.erase(e.editRow(y), 0, e.w)
 			}
 		case 3:
 			if e.screen == e.primary {
@@ -164,14 +164,14 @@ func (e *Emulator) command(final byte, seq []byte) {
 	case 'K':
 		switch params[0] {
 		case 0:
-			e.erase(e.rows[e.Y], e.X, e.w)
+			e.erase(e.editRow(e.Y), e.X, e.w)
 		case 1:
-			e.erase(e.rows[e.Y], 0, e.X+1)
+			e.erase(e.editRow(e.Y), 0, e.X+1)
 		case 2:
-			e.erase(e.rows[e.Y], 0, e.w)
+			e.erase(e.editRow(e.Y), 0, e.w)
 		}
 	case 'X':
-		e.erase(e.rows[e.Y], e.X, min(e.X+n, e.w))
+		e.erase(e.editRow(e.Y), e.X, min(e.X+n, e.w))
 	case '@', 'P':
 		e.shift(n, final == '@')
 	case 'S', 'T':
@@ -209,7 +209,7 @@ func (e *Emulator) mode(prefix byte, n int, on bool) {
 			e.home()
 		case 7:
 			e.nowrap = !on
-			e.wrap = false
+			e.wrapX = 0
 		case 25:
 			e.hidden = !on
 		case 47, 1047, 1049:

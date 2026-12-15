@@ -111,11 +111,12 @@ type pane struct {
 	mu                sync.Mutex // protects the emulator, including scrollback, never a network write
 	done              chan struct{}
 	input             chan []byte
-	clipped           []clippedCell
+	resizePending     bool // mux lock; last requested PTY size was rejected
 	writeFailed       chan struct{}
 	stopOnce          sync.Once
 	closed            atomic.Bool
 	version           atomic.Uint64
+	hideOutput        atomic.Bool // published by the renderer before sampling visible versions
 	lastOutput        atomic.Int64
 	notify            func()
 }
@@ -149,7 +150,11 @@ func openPane(id, provider, cwd string, args []string, w, h int, notify func()) 
 	p := &pane{id: id, provider: provider, cwd: cwd, pt: pt, cmd: cmd, emu: vt.NewEmulator(w, h), notify: notify, done: make(chan struct{}), input: make(chan []byte, 64), writeFailed: make(chan struct{})}
 	p.emu.SetScrollbackSize(300)
 	p.version.Store(1)
-	go p.readOutput()
+	outputDone := make(chan struct{})
+	go func() {
+		p.readOutput()
+		close(outputDone)
+	}()
 	go p.writeInput()
 	go p.drainReplies()
 	go func() {
@@ -157,12 +162,30 @@ func openPane(id, provider, cwd string, args []string, w, h int, notify func()) 
 		p.closed.Store(true)
 		p.version.Add(1)
 		p.notify()
-		// Let buffered final output drain. This also unblocks ConPTY after exit.
-		time.Sleep(65 * time.Millisecond)
-		p.stop()
+		p.finishOutput(outputDone, time.Second)
 	}()
 	return p, nil
 }
+
+// finishOutput runs only on natural process exit. An EOF from the reader
+// means even the last PTY chunk has reached the emulator. Bound the grace
+// period in case another process keeps a console or slave descriptor open;
+// explicit stop must still be able to cancel this wait immediately.
+func (p *pane) finishOutput(outputDone <-chan struct{}, budget time.Duration) {
+	if d, ok := p.pt.(interface{ BeginOutputDrain() }); ok {
+		d.BeginOutputDrain()
+	}
+	timer := time.NewTimer(budget)
+	defer timer.Stop()
+	select {
+	case <-outputDone:
+	case <-timer.C:
+	case <-p.done:
+		return
+	}
+	p.stop()
+}
+
 func (p *pane) stop() {
 	p.stopOnce.Do(func() {
 		close(p.done)
@@ -180,18 +203,27 @@ func (p *pane) readOutput() {
 		n, err := p.pt.Read(buf)
 		if n > 0 {
 			p.mu.Lock()
-			p.clipped = nil // never restore stale cells over fresh PTY output
 			_, _ = p.emu.Write(buf[:n])
 			p.mu.Unlock()
-			p.lastOutput.Store(time.Now().UnixMilli())
-			p.version.Add(1)
-			p.notify()
+			p.outputReady()
 		}
 		if err != nil {
 			return
 		}
 	}
 }
+
+// A pane always drains its PTY and publishes its latest status. Only suppress
+// repaint requests from panes not visible in the current frame. Completion
+// and error notifications are independent of this optimization.
+func (p *pane) outputReady() {
+	p.lastOutput.Store(time.Now().UnixMilli())
+	p.version.Add(1)
+	if !p.hideOutput.Load() {
+		p.notify()
+	}
+}
+
 func (p *pane) writeInput() {
 	for {
 		select {
@@ -245,19 +277,6 @@ func (p *pane) drainReplies() {
 		if err != nil {
 			return
 		}
-	}
-}
-func (p *pane) resize(w, h int) {
-	p.mu.Lock()
-	if p.emu.Width() == w && p.emu.Height() == h {
-		p.mu.Unlock()
-		return
-	}
-	p.resizeGrid(w, h)
-	p.version.Add(1)
-	p.mu.Unlock()
-	if !p.closed.Load() {
-		_ = p.pt.Resize(w, h)
 	}
 }
 func (p *pane) status() string {

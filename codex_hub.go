@@ -45,18 +45,9 @@ func (h *picker) addCodexRows() {
 	if len(h.codex.rows) == 0 {
 		return
 	}
-	// A known UUID already in a running Codex pane should have exactly one
-	// focus target. Never equate two sessions on the basis of a shared cwd.
-	owned := map[string]string{}
-	for _, r := range h.catalog {
-		if r.pane != "" && r.provider == "codex" && r.sid != "" && r.status != "exited" {
-			owned[r.sid] = r.cwd
-		}
-	}
+	// A pane and an observed thread are independent. Neither a previous
+	// resume argument nor the launch directory proves they are the same.
 	for _, r := range h.codex.rows {
-		if owned[r.sid] == r.cwd {
-			continue
-		}
 		h.catalog = append(h.catalog, hubRow{key: "codex:" + r.sid, source: "catalog", sessionLine: r})
 	}
 }

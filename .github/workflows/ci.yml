@@ -1,16 +1,18 @@
-name: Roy Terminal zero preview - native checks and unsigned packages
+name: Roy Terminal - native checks and tagged releases
 on:
   pull_request:
   push:
     branches: ['**']
+    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: roy-zero-checks-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 jobs:
   native:
+    if: github.event_name != 'push' || (!github.event.deleted && (github.ref_type != 'tag' || (github.event.created && !github.event.forced)))
     strategy:
       fail-fast: false
       matrix:
@@ -56,7 +58,7 @@ jobs:
           if grep -q '[^[:space:]]' external-modules.txt; then cat external-modules.txt; exit 1; fi
           go run -mod=readonly scripts/notices.go -check
           git diff --exit-code -- go.mod go.sum
-      - name: Validate and compile the native preview
+      - name: Validate and compile the native binary
         run: |
           set -euo pipefail
           go vet -mod=readonly ./...
@@ -81,9 +83,17 @@ jobs:
           go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w -X main.buildRevision=$GITHUB_SHA" -o "dist/rebuilt-$ROY_EXE" .
           cmp "dist/$ROY_EXE" "dist/rebuilt-$ROY_EXE"
           python -B tests/verify_package.py
-          python -B scripts/package_preview.py "dist/$ROY_EXE"
+          args=()
+          if [[ $GITHUB_EVENT_NAME == push && $GITHUB_REF_TYPE == tag ]]; then
+            args=(--release-tag "$GITHUB_REF_NAME")
+          elif [[ $GITHUB_EVENT_NAME == pull_request ]]; then
+            # Run the same release path without a tag or any publication rights.
+            version=$("dist/$ROY_EXE" --version | cut -d' ' -f3 | tr -d '\r')
+            args=(--release-tag "v$version")
+          fi
+          python -B scripts/package_preview.py "dist/$ROY_EXE" "${args[@]}"
           (cd dist/packages && sha256sum --check *.sha256)
-      - name: Save unsigned preview for one day (no release or PR uploads)
+      - name: Save unsigned preview for one day
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name == 'preview/zero-deps')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -94,3 +104,84 @@ jobs:
           path: |
             dist/packages/*.zip
             dist/packages/*.sha256
+      - name: Save release candidates for one day (PR dry run or new tag)
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'tag')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: roy-terminal-candidate-${{ runner.os }}-x64-${{ github.sha }}
+          retention-days: 1
+          if-no-files-found: error
+          compression-level: 6
+          overwrite: true
+          path: |
+            dist/packages/*.zip
+            dist/packages/*.sha256
+
+  publish:
+    name: Publish verified native packages
+    needs: native
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # No checkout, build or execution of downloaded code in the write job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: roy-terminal-candidate-*-x64-${{ github.sha }}
+          path: incoming
+          digest-mismatch: error
+      - name: Verify both archives and extract the one-click Windows download
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=$GITHUB_REF_NAME
+          [[ $tag =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          mkdir release
+          for os in Windows Linux; do
+            file=roy
+            if [[ $os == Windows ]]; then file=roy.exe; fi
+            zip="Roy-Terminal-$tag-${os,,}-x64.zip"
+            dir="incoming/roy-terminal-candidate-$os-x64-$GITHUB_SHA"
+            cp "$dir/$zip" "$dir/$zip.sha256" release/
+            (
+              cd release
+              sha256sum "$zip" | cmp - "$zip.sha256"
+              unzip -tq "$zip"
+              digest=$(unzip -p "$zip" "$file" | sha256sum | cut -d' ' -f1)
+              unzip -p "$zip" build-info.json | jq -e \
+                --arg version "${tag#v}" --arg revision "$GITHUB_SHA" --arg platform "${os,,}" \
+                --arg file "$file" --arg sha "$digest" '
+                  .version == $version and .revision == $revision and .os == $platform and
+                  .arch == "amd64" and .channel == "release" and .signed == false and
+                  .executable == $file and .sha256 == $sha'
+              if [[ $os == Windows ]]; then
+                unzip -p "$zip" roy.exe > roy.exe
+                unzip -p "$zip" roy.exe.sha256 > roy.exe.sha256
+                sha256sum roy.exe | cmp - roy.exe.sha256
+              fi
+            )
+          done
+      - name: Release only a new, unmoved tag on main
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=$GITHUB_REF_NAME
+          status=$(gh api "repos/$GH_REPO/compare/$GITHUB_SHA...main?per_page=1" --jq .status)
+          [[ $status == ahead || $status == identical ]] || { echo "Commit is not on main"; exit 1; }
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' > existing-tags
+          if grep -Fxq "$tag" existing-tags; then
+            echo "Release or draft already exists. Inspect it; no assets overwritten."
+            exit 1
+          fi
+          [[ $(gh api "repos/$GH_REPO/commits/tags/$tag" --jq .sha) == "$GITHUB_SHA" ]] || { echo "Tag moved"; exit 1; }
+          cd release
+          win="Roy-Terminal-$tag-windows-x64.zip"
+          linux="Roy-Terminal-$tag-linux-x64.zip"
+          gh release create "$tag" --verify-tag --title "Roy Terminal $tag" \
+            --notes "Windows x64: tải roy.exe và mở trực tiếp trong Windows Terminal. Linux x64: giải nén $linux, chạy ./roy. Bản chưa ký. Đối chiếu SHA-256 với tệp .sha256 tương ứng. Commit: $GITHUB_SHA" \
+            roy.exe roy.exe.sha256 "$win" "$win.sha256" "$linux" "$linux.sha256"

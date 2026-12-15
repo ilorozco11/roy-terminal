@@ -451,9 +451,11 @@ func (s *daemon) clientLoop(c net.Conn, scanner *bufio.Scanner) {
 			if _, e := io.WriteString(c, frame); e != nil {
 				return
 			}
-			last = time.Now()
-			priority = false
-			next = nil
 		}
+		// Identical output also costs a render pass. Coalesce it just like a
+		// sent frame, without delaying an incoming input or resize request.
+		last = time.Now()
+		priority = false
+		next = nil
 	}
 }

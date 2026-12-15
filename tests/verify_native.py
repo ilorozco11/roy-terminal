@@ -530,10 +530,40 @@ exec "$HOME/shell"
         time.sleep(.15)
         launch('resume',sid,expected='--resume '+sid)
         launch('codex-resume',sid,'demo',expected='resume '+sid)
-        launch('codex-resume',sid.upper(),'demo',focus=True)
+        # Simulate the thread changing while the Codex process stays alive.
+        # The shell marker stores a new identity privately; Roy must not infer
+        # the active thread from the previous resume argument or the PID.
+        t.attach()
+        next_sid = '11223344-aabb-4dde-9a11-111122223333'
+        pid, _ = t.capture('s:'+next_sid, 'stored')
+        t.ui.key(b'q')
+        t.ui.proc.wait(timeout=3)
+        launch('focus','P1',focus=True)
+        before = t.pids()
+        for thread in (sid.upper(), next_sid):
+            launch('codex-resume',thread,'demo')
+            diagnostic = t.clients[-1].drain()
+            check(b'cannot verify active Codex thread' in diagnostic and b'roy focus' in diagnostic,
+                  'missing refusal or pane focus guidance')
+            rows = json.loads(cli('status'))
+            check([r['id'] for r in rows if r['active']] == ['P1'] and t.pids() == before,
+                  'unverified resume moved focus or launched another process')
+        launch('focus','P2',focus=True)
+        t.attach()
+        check(t.mark('explicit') == (pid,next_sid), 'explicit pane focus lost Codex process')
+        t.ui.key(b'o')
+        t.wait_count(len(before)+1)
+        check(t.mark('fresh')[0] != pid, 'fresh Codex pane reused an existing thread')
+        t.ui.key(b'q')
+        t.ui.proc.wait(timeout=3)
+        cli('stop')
+        time.sleep(.15)
+        launch('codex-resume',sid,'demo',expected='resume '+sid)
+        print('PASS: Codex stale and unknown thread refusal, explicit pane focus, fresh tabs, resume after exit')
         t.project.rename(t.root/'previous')
         t.project.symlink_to(t.root/'previous',target_is_directory=True)
         launch('codex-resume',sid,'demo')
+        check(b'project path changed' in t.clients[-1].drain(), 'project guard did not reject the changed path')
         print('PASS: external view-only, duplicate guard, fresh snapshot, attach/bind/resume, trusted paths')
     finally:
         t.cleanup()

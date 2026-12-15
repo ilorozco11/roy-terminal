@@ -1,46 +1,25 @@
 package main
 
-import uv "roy-terminal/internal/vt"
-
-type clippedCell struct {
-	x, y int
-	cell uv.Cell
-}
-
-// The emulator crops columns on shrink. Preserve just the removed, nonempty
-// glyphs during horizontal splits/dragging. Do not touch alternate screens,
-// height changes or grids with new child output: those own their redraw.
-func (p *pane) resizeGrid(w, h int) {
-	old := p.emu.Width()
-	if h != p.emu.Height() || p.emu.IsAltScreen() {
-		p.clipped = nil
+// Called under the mux lock. Layout and rendering follow the requested tile
+// size, but a rejected PTY resize must not count as having applied that size.
+// Retry once, then leave the request pending for the next reflow. Never hold
+// the emulator lock while waiting on the native PTY.
+func (p *pane) resize(w, h int) bool {
+	p.mu.Lock()
+	changed := p.emu.Width() != w || p.emu.Height() != h
+	if changed {
 		p.emu.Resize(w, h)
-		return
+		p.version.Add(1)
 	}
-	if w < old {
-		for y := 0; y < h; y++ {
-			for x := max(0, w-1); x < old; x++ {
-				c := p.emu.CellAt(x, y)
-				if c != nil && c.Width > 0 && x+c.Width > w && c.Content != "" {
-					p.clipped = append(p.clipped, clippedCell{x, y, *c})
-				}
+	p.mu.Unlock()
+	if changed || p.resizePending {
+		p.resizePending = false
+		for range 2 {
+			if p.closed.Load() || p.pt.Resize(w, h) == nil {
+				return true
 			}
 		}
+		p.resizePending = true
 	}
-	p.emu.Resize(w, h)
-	if w > old && len(p.clipped) > 0 {
-		pending := p.clipped[:0]
-		for _, c := range p.clipped {
-			if c.x+c.cell.Width > w {
-				pending = append(pending, c)
-				continue
-			}
-			*p.emu.CellAt(c.x, c.y) = c.cell
-		}
-		clear(p.clipped[len(pending):])
-		p.clipped = pending
-		if len(pending) == 0 {
-			p.clipped = nil
-		}
-	}
+	return !p.resizePending
 }

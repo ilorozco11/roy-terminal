@@ -1,8 +1,10 @@
-# Roy Terminal 0.4.0 · Session Hub · Zero preview
+# Roy Terminal 0.4.1 · Session Hub · Zero preview
 
-> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
+> **0.4.1 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
+
+**Tải bản chạy sẵn:** đăng nhập GitHub bằng tài khoản có quyền đọc repo riêng, vào [Releases](https://github.com/ilorozco11/roy-terminal/releases) → **Assets**. Khi đã có bản phát hành, Windows x64 tải [roy.exe](https://github.com/ilorozco11/roy-terminal/releases/latest/download/roy.exe) và đối chiếu [roy.exe.sha256](https://github.com/ilorozco11/roy-terminal/releases/latest/download/roy.exe.sha256); Linux x64 tải ZIP có đuôi `-linux-x64.zip`, giải nén rồi chạy `./roy`. ZIP theo hệ điều hành có kèm tài liệu. Không chọn **Source code**. Không cần Go, Python hay WSL.
 
 **Bắt đầu:** Mở Roy bằng `roy.exe` trên Windows hoặc `./roy` trên Linux, nhấn **Ctrl+B**, nhả rồi nhấn **g**. Dùng **/** tìm, **↑/↓** chọn, **Enter** mở và **Esc** đóng. Session Hub gom pane của Roy và metadata các phiên Claude cục bộ đủ điều kiện. Không chiếm terminal Claude bên ngoài, không đọc nội dung hội thoại để suy đoán. Để thêm lịch sử Codex, nhấn **o** thường trong Hub.
 
@@ -10,7 +12,7 @@ Mở Claude Code, Codex, shell và SSH trong cùng một cửa sổ terminal. Ch
 
 Roy là trình quản lý terminal trên máy của bạn. Roy không cài mô hình, không cấp tài khoản AI và không chuyển chương trình Linux thành ứng dụng Windows. Muốn dùng công cụ chỉ có trên Linux từ Windows, hãy mở SSH tới máy Linux của bạn.
 
-Bản thử danh mục Codex dùng IPC 5. Nếu đang chạy daemon IPC 4 thì hãy dùng lại đúng bản cũ để lưu việc và kết thúc các phiên trước khi nâng cấp. `roy doctor` sẽ báo nếu daemon không tương thích.
+Roy chạy **bên trong** Windows Terminal hoặc một terminal tương tác khác. Kiểm tra `roy build-info`: bản 0.4.1 dùng **IPC 6**. Nếu `roy doctor` báo không tương thích, dùng lại đúng bản cũ (ví dụ IPC 4 hoặc 5) để lưu việc và đóng các ô trước khi nâng cấp. Roy không tự dừng daemon cũ.
 
 ## Quản lý phiên trong một cửa sổ
 
@@ -31,7 +33,7 @@ Bản thử danh mục Codex dùng IPC 5. Nếu đang chạy daemon IPC 4 thì h
 
 Hub chỉ dò Claude khi đang mở. Roy kiểm tra lại ID, PID, dự án và quyền tiếp tục trước khi nối hay mở lại. Khi không lấy được thông tin đáng tin cậy, các ô Roy vẫn chuyển được bằng **focus**. Mỗi lần dò đọc tối đa 8.192 mục trong thư mục lịch sử, nhận tối đa 4 MiB và 4.096 dòng phiên từ CLI. Khi thấy **history partial**, dùng `roy list` để tra cứu đầy đủ hơn. Mã phiên và đường dẫn xuất hiện tại máy, không được đưa vào API.
 
-> **Nâng cấp từ 0.3 hoặc bản preview cũ:** client sẽ từ chối kết nối và không dừng daemon nếu không cùng giao thức, phiên bản hoặc backend. Dùng lại tệp chạy cũ để nối phiên. Thay tệp chạy không thay được daemon cũ. Lưu việc, ghi lại các ID cần tiếp tục và chỉ đóng hết ô cũ khi an toàn. Sau khi daemon cũ đã dừng, chạy bản 0.4. Không dùng lệnh dừng nếu vẫn cần giữ tiến trình.
+> **Nâng cấp từ 0.3 hoặc bản preview cũ:** client sẽ từ chối kết nối và không dừng daemon nếu không cùng giao thức, phiên bản hoặc backend. Dùng lại tệp chạy cũ để nối phiên. Thay tệp chạy không thay được daemon cũ. Lưu việc, ghi lại các ID cần tiếp tục và chỉ đóng hết ô cũ khi an toàn. Sau khi daemon cũ đã dừng, chạy bản mới. Không dùng lệnh dừng nếu vẫn cần giữ tiến trình.
 
 ## Chạy lần đầu
 
@@ -130,7 +132,9 @@ Thư mục Claude phải khớp thư mục hiện tại hoặc một dự án đ
 
 Roy dùng [Codex App Server](https://learn.chatgpt.com/docs/app-server) qua stdio, chưa phải giao diện CLI ổn định. Đã kiểm tra giao thức với 0.172.0-alpha.2; từ chối bản 0.x có x < 172 hoặc không nhận diện được. Roy yêu cầu `thread/list` với `useStateDbOnly` và `currentAccountOnly`, không quét tệp trò chuyện. CLI tự quản lý cấu hình và đăng nhập. Roy chỉ giữ UUID, thư mục và giờ cập nhật theo máy; không dùng tiêu đề hoặc trích đoạn mà CLI có thể gửi kèm. Giới hạn 5 giây và 2 MiB phản hồi cho mỗi lần dò.
 
-Dòng **observe** chỉ là lịch sử, không chứng minh phiên đã đóng hoặc đang chạy. Enter không tự mở lại. Nếu biết phiên đã kết thúc, dùng `roy codex-resume UUID shop` với đúng UUID và dự án. Nếu một ô Codex được mở bằng cùng UUID vẫn chạy trong dự án này, Roy chuyển về ô đó thay vì mở trùng.
+Dòng **observe** chỉ là lịch sử, không chứng minh phiên đã đóng hoặc đang chạy. Enter không tự mở lại. Ô **pane only** và lịch sử luôn tách riêng: Codex có thể đổi hội thoại mà không đổi tiến trình. Để quay lại đúng ô, chọn ô trong Hub hoặc dùng `roy status` rồi `roy focus P2` (thay P2 bằng mã ô của bạn). Kiểm tra hội thoại trong Codex trước khi nhập.
+
+Roy từ chối `roy codex-resume UUID shop` khi còn bất kỳ ô Codex nào do Roy quản lý đang chạy, kể cả ở dự án khác. Roy không thể xác minh hội thoại hiện tại để tự chọn ô hoặc loại trừ việc mở trùng. Bạn vẫn có thể mở nhiều ô Codex mới. Chỉ dùng lệnh tiếp tục khi đã lưu và kết thúc các ô Codex đang chạy, đồng thời biết hội thoại cần mở không còn chạy ở terminal khác. Roy không theo dõi CLI mở ngoài hoặc khởi chạy thủ công bên trong shell.
 
 ## Bảng theo dõi cục bộ và API
 

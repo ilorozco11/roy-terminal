@@ -9,10 +9,39 @@ import (
 
 type frame struct {
 	lines      map[[2]int]string
-	versions   map[*pane]uint64
+	tiles      []frameTile
+	scratch    []byte
+	footer     string
 	cursor     string
 	modes      inputModes
 	modesKnown bool
+}
+
+type frameTile struct {
+	tile
+	version uint64
+	badge   string
+}
+
+// Layout, focus, zoom, scroll and overlay transitions invalidate m.screen.
+// On a full repaint publish visibility BEFORE sampling pane versions. Output
+// racing a reveal is thus either in the snapshot or schedules a new frame.
+func (m *mux) newFrame() *frame {
+	f := &frame{lines: make(map[[2]int]string)}
+	for _, w := range m.spaces {
+		for _, t := range w.tabs {
+			for _, p := range t.root.panes() {
+				p.hideOutput.Store(true)
+			}
+		}
+	}
+	if m.picker == nil && !m.help {
+		for _, v := range m.tiles() {
+			v.p.hideOutput.Store(false)
+			f.tiles = append(f.tiles, frameTile{tile: v})
+		}
+	}
+	return f
 }
 
 func safe(s string) string {
@@ -30,8 +59,10 @@ func bar(label string, w int, color string) string {
 	return color + uv.Fit(safe(label), w) + "\x1b[0m"
 }
 func renderLine(p *pane, y, width int) string {
-	var b strings.Builder
-	b.Grow(width + 8)
+	return string(appendLine(make([]byte, 0, width+8), p, y, width))
+}
+
+func appendLine(b []byte, p *pane, y, width int) []byte {
 	var style uv.Style
 	for x := 0; x < width; {
 		var c *uv.Cell
@@ -44,28 +75,31 @@ func renderLine(p *pane, y, width int) string {
 			c = &uv.EmptyCell
 		}
 		if !style.Equal(&c.Style) {
-			b.WriteString(c.Style.Diff(&style))
+			b = append(b, c.Style.Diff(&style)...)
 			style = c.Style
 		}
 		if c.Content == "" {
-			b.WriteByte(' ')
+			b = append(b, ' ')
+		} else if len(c.Content) == 1 && c.Content[0] >= 32 && c.Content[0] < 127 {
+			b = append(b, c.Content[0])
 		} else {
-			b.WriteString(safe(c.Content))
+			b = append(b, safe(c.Content)...)
 		}
 		x += max(1, c.Width)
 	}
 	if !style.IsZero() {
-		b.WriteString("\x1b[0m")
+		b = append(b, "\x1b[0m"...)
 	}
-	return b.String()
+	return b
 }
 func (m *mux) render() string {
 	if m.current() == nil {
 		return ""
 	}
 	var out strings.Builder
-	if m.screen == nil {
-		m.screen = &frame{lines: map[[2]int]string{}, versions: map[*pane]uint64{}}
+	full := m.screen == nil
+	if full {
+		m.screen = m.newFrame()
 		out.WriteString("\x1b[0m\x1b[2J")
 	}
 	f := m.screen
@@ -86,7 +120,9 @@ func (m *mux) render() string {
 		f.cursor = ""
 		return "\x1b[?25l" + out.String()
 	}
-	put(1, 1, bar(m.heading(), m.width, "\x1b[1;38;5;231;48;5;236m"))
+	if full {
+		put(1, 1, bar(m.heading(), m.width, "\x1b[1;38;5;231;48;5;236m"))
+	}
 	footer := " ^B  g sessions   ? help   v/- split   Tab focus   c tab   z zoom   q detach"
 	if m.note != "" {
 		footer = " " + m.note
@@ -97,7 +133,10 @@ func (m *mux) render() string {
 	if m.inputHalted {
 		footer = " Input stalled; partial input. ^B q to detach and inspect"
 	}
-	put(1, m.height, bar(footer, m.width, "\x1b[38;5;152;48;5;235m"))
+	if f.footer != footer {
+		f.footer = footer
+		put(1, m.height, bar(footer, m.width, "\x1b[38;5;152;48;5;235m"))
+	}
 	cursor := f.cursor
 	if m.help {
 		cursor = ""
@@ -120,29 +159,34 @@ func (m *mux) render() string {
 			put(1, i+2, bar(l, m.width, "\x1b[38;5;159m"))
 		}
 	} else {
-		for _, v := range m.tiles() {
+		for i := range f.tiles {
+			v := &f.tiles[i]
 			p := v.p
 			version := p.version.Load()
-			if f.versions[p] == version {
+			if !full && v.version == version {
 				continue
 			}
-			f.versions[p] = version
+			v.version = version
 			active := p == m.current().focus
-			label, color := " "+p.id+" "+p.provider, "\x1b[38;5;253;48;5;238m"
-			if active {
-				label = " >" + label
-				color = "\x1b[1;38;5;232;48;5;115m"
-			}
+			badge := ""
 			if p.closed.Load() {
-				label += "  exited  ^B x"
+				badge = "  exited  ^B x"
 			} else {
 				select {
 				case <-p.writeFailed:
-					label += "  input failed  ^B x"
+					badge = "  input failed  ^B x"
 				default:
 				}
 			}
-			put(v.x, v.y, bar(label, v.w, color))
+			if full || badge != v.badge {
+				v.badge = badge
+				label, color := " "+p.id+" "+p.provider, "\x1b[38;5;253;48;5;238m"
+				if active {
+					label = " >" + label
+					color = "\x1b[1;38;5;232;48;5;115m"
+				}
+				put(v.x, v.y, bar(label+badge, v.w, color))
+			}
 			p.mu.Lock()
 			offset := 0
 			if active {
@@ -152,7 +196,12 @@ func (m *mux) render() string {
 				if offset > 0 {
 					put(v.x, v.y+1+y, m.frozen[len(m.frozen)-(v.h-1)-offset+y])
 				} else {
-					put(v.x, v.y+1+y, renderLine(p, y, v.w))
+					// Compare without allocating a string for every unchanged row.
+					// The cache owns a copy; scratch is reused for all visible panes.
+					f.scratch = appendLine(f.scratch[:0], p, y, v.w)
+					if f.lines[[2]int{v.x, v.y + 1 + y}] != string(f.scratch) {
+						put(v.x, v.y+1+y, string(f.scratch))
+					}
 				}
 			}
 			if active {

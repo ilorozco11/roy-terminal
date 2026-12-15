@@ -11,19 +11,20 @@ import (
 // ConPTY requires Windows 10 version 1809+ and two synchronous pipes.
 // Go registers kernel32.dll as a system DLL. Do not load an app-local copy.
 var (
-	kernel   = syscall.NewLazyDLL("kernel32.dll")
-	createPC = kernel.NewProc("CreatePseudoConsole")
-	resizePC = kernel.NewProc("ResizePseudoConsole")
-	closePC  = kernel.NewProc("ClosePseudoConsole")
+	kernel    = syscall.NewLazyDLL("kernel32.dll")
+	createPC  = kernel.NewProc("CreatePseudoConsole")
+	resizePC  = kernel.NewProc("ResizePseudoConsole")
+	closePC   = kernel.NewProc("ClosePseudoConsole")
+	releasePC = kernel.NewProc("ReleasePseudoConsole") // optional, Windows 11 24H2+
 )
 
 type terminal struct {
-	mu             sync.Mutex // Start, Resize and Close only. Never serialize Read with Write.
-	pc             uintptr
-	size           uintptr
-	closed         bool
-	reader, writer *os.File
-	pcIn, pcOut    syscall.Handle
+	mu               sync.Mutex // ConPTY lifetime and Resize only. Never serialize Read with Write.
+	pc               uintptr
+	size             uintptr
+	closed, draining bool
+	reader, writer   *os.File
+	pcIn, pcOut      syscall.Handle
 }
 
 func New() (Pty, error) {
@@ -57,7 +58,7 @@ func (t *terminal) Resize(columns, rows int) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.closed {
+	if t.closed || t.draining {
 		return os.ErrClosed
 	}
 	size := coord(columns, rows)
@@ -84,6 +85,35 @@ func (t *terminal) closePeers() {
 		syscall.CloseHandle(t.pcOut)
 		t.pcOut = 0
 	}
+}
+
+// BeginOutputDrain is called once the launcher exits. It never closes the
+// host pipes; the pane reader must remain able to consume the final frame.
+func (t *terminal) BeginOutputDrain() {
+	t.beginOutputDrain(releasePC)
+}
+
+func (t *terminal) beginOutputDrain(release *syscall.LazyProc) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.closed || t.draining || t.pc == 0 {
+		return
+	}
+	t.draining = true
+	// Since 24H2, release the host's keep-alive reference. When the last
+	// console client exits, the reader sees EOF. Close still owns the HPCON.
+	if release != nil && release.Find() == nil {
+		if hr, _, _ := release.Call(t.pc); int32(hr) == 0 {
+			return
+		}
+	}
+	// Older ConPTY cannot signal EOF until ClosePseudoConsole. Transfer
+	// responsibility for the handle under the lock; an independent reader
+	// drains while the synchronous close runs. The pane deadline (or a
+	// manual stop) can still close the pipes without waiting for this call.
+	pc := t.pc
+	t.pc = 0
+	go closePC.Call(pc)
 }
 
 func (t *terminal) Close() error {
