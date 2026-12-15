@@ -129,6 +129,11 @@ func (c *Cmd) launch(pc uintptr) error {
 	buf := make([]uintptr, (size+word-1)/word)
 	info := startup{attrs: &buf[0]}
 	info.Cb = uint32(unsafe.Sizeof(info))
+	// Explicitly clear all three standard handles at process creation.
+	// Otherwise Windows can propagate the daemon's redirected pipes even
+	// with bInheritHandles=false, bypassing the attached pseudoconsole.
+	// Leave StdInput/StdOutput/StdErr at zero for the console to initialize.
+	info.Flags = syscall.STARTF_USESTDHANDLES
 	ok, _, err := initAttrs.Call(uintptr(unsafe.Pointer(info.attrs)), 1, 0, uintptr(unsafe.Pointer(&size)))
 	if ok == 0 {
 		return os.NewSyscallError("InitializeProcThreadAttributeList", err)
