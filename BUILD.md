@@ -101,7 +101,7 @@ Kỳ vọng `go list -m all` chỉ có roy-terminal; `go version -m` không có 
 
 ## Gói preview có thể tái lập
 
-Trong Actions, chọn lần chạy thành công trên đúng commit, tải artifact theo hệ điều hành và giải nén lớp ZIP ngoài. Xác minh SHA-256 của ZIP bên trong với tệp cùng tên đuôi `.sha256`. Giải nén ZIP này vào thư mục mới, đối chiếu `build-info.json` và `roy build-info`: revision phải trùng SHA 40 ký tự của checkout, backend là `stdlib-preview`, IPC là `4`. Gói **chưa ký** (`signed: false`); checksum không thay thế xác minh nguồn tải. `--version` vẫn chỉ in phiên bản để tương thích với công cụ cũ.
+Trong Actions, chọn lần chạy thành công trên đúng commit, tải artifact theo hệ điều hành và giải nén lớp ZIP ngoài. Xác minh SHA-256 của ZIP bên trong với tệp cùng tên đuôi `.sha256`. Giải nén ZIP này vào thư mục mới, đối chiếu `build-info.json` và `roy build-info`: revision phải trùng SHA 40 ký tự của checkout, backend là `stdlib-preview`, IPC là `5`. Gói **chưa ký** (`signed: false`); checksum không thay thế xác minh nguồn tải. `--version` vẫn chỉ in phiên bản để tương thích với công cụ cũ.
 
 Tái lập từ **checkout Git sạch, đúng commit**, Go như go.mod và Python 3.13. Giữ các biến build ngoại tuyến ở trên. Dùng shell bash trên Linux x64 hoặc Git Bash trên Windows x64:
 

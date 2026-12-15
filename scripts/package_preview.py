@@ -37,7 +37,7 @@ def package(exe, revision, target):
     version = build["version"]
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "invalid executable version")
     require(build == dict(version=version, revision=revision, backend="stdlib-preview",
-                          arch="amd64", os=target, ipc="4"), "wrong revision, platform, backend or IPC")
+                          arch="amd64", os=target, ipc="5"), "wrong revision, platform, backend or IPC")
     require(subprocess.check_output([str(exe.resolve()), "--version"], timeout=10).decode().strip()
             == "Roy Terminal " + version, "version mismatch")
     name = f"Roy-Terminal-v{version}-zero-preview-{target}-x64-{revision[:12]}.zip"
