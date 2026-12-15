@@ -11,8 +11,6 @@ import (
 
 func TestInputModesFollowFocus(t *testing.T) {
 	m, a, b := regressionMux(t)
-	a.installModeTracking()
-	b.installModeTracking()
 	set := func(p *pane, text string) {
 		for _, c := range []byte(text) {
 			if _, err := p.emu.Write([]byte{c}); err != nil {

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	pty "github.com/aymanbagabas/go-pty"
-	vt "github.com/charmbracelet/x/vt"
+	pty "roy-terminal/internal/pty"
+	vt "roy-terminal/internal/vt"
 )
 
 // A deterministic PTY stream: no installed shell, network, accounts or real home.

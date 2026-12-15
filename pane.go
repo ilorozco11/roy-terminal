@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	pty "github.com/aymanbagabas/go-pty"
-	vt "github.com/charmbracelet/x/vt"
+	pty "roy-terminal/internal/pty"
+	vt "roy-terminal/internal/vt"
 )
 
 func localExe(path string) bool {
@@ -113,7 +113,6 @@ type pane struct {
 	input             chan []byte
 	clipped           []clippedCell
 	writeFailed       chan struct{}
-	modes             inputModes // protected by mu
 	stopOnce          sync.Once
 	closed            atomic.Bool
 	version           atomic.Uint64
@@ -148,7 +147,6 @@ func openPane(id, provider, cwd string, args []string, w, h int, notify func()) 
 		_ = unix.Slave().Close()
 	}
 	p := &pane{id: id, provider: provider, cwd: cwd, pt: pt, cmd: cmd, emu: vt.NewEmulator(w, h), notify: notify, done: make(chan struct{}), input: make(chan []byte, 64), writeFailed: make(chan struct{})}
-	p.installModeTracking()
 	p.emu.SetScrollbackSize(300)
 	p.version.Store(1)
 	go p.readOutput()

@@ -1,4 +1,10 @@
-# Roy Terminal 0.4
+# Roy Terminal 0.4.0 · Session Hub · Zero preview
+
+> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
+>
+> **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
+
+**Bắt đầu:** Mở Roy bằng `roy.exe` trên Windows hoặc `./roy` trên Linux, nhấn **Ctrl+B**, nhả rồi nhấn **g**. Dùng **/** tìm, **↑/↓** chọn, **Enter** mở và **Esc** đóng. Session Hub gom pane của Roy và metadata các phiên Claude cục bộ đủ điều kiện. Không chiếm terminal Claude bên ngoài, không đọc nội dung hội thoại để suy đoán. Không tự liệt kê lịch sử Codex bên ngoài.
 
 Mở Claude Code, Codex, shell và SSH trong cùng một cửa sổ terminal. Chia màn hình để theo dõi nhiều việc, tách giao diện khi cần rời máy rồi quay lại đúng ô. **Windows chạy ConPTY, Linux chạy PTY riêng.** Không cần WSL, tmux hay Herdr.
 
@@ -154,4 +160,4 @@ Windows ưu tiên `pwsh.exe`, rồi `powershell.exe`, sau cùng `cmd.exe`. Linux
 
 Nếu bản npm chỉ có shim Windows, xem [điều kiện nhận diện Node và giới hạn thực tế](HERDR-PARITY.md). Đặt biến trước khi khởi động daemon. Thay đổi PATH ở cửa sổ mới không cập nhật daemon đang chạy; chỉ khởi động lại sau khi đã lưu việc và chủ động đóng các ô.
 
-Xem thêm [cách build và kiểm thử](BUILD.md), [so sánh với Herdr và phạm vi hỗ trợ](HERDR-PARITY.md), cùng `THIRD_PARTY_NOTICES.txt` cho thư viện kèm theo.
+Xem thêm [cách build và kiểm thử](BUILD.md), [so sánh với Herdr và phạm vi hỗ trợ](HERDR-PARITY.md), cùng `THIRD_PARTY_NOTICES.txt` cho giấy phép Go.

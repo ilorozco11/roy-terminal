@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	uv "github.com/charmbracelet/ultraviolet"
+	uv "roy-terminal/internal/vt"
 	"strings"
 	"unicode"
 )
@@ -27,41 +27,7 @@ func safe(s string) string {
 	}, s)
 }
 func bar(label string, w int, color string) string {
-	// Handle non-ASCII project names as terminal columns, not bytes.
-	if strings.IndexFunc(label, func(r rune) bool { return r > 126 }) >= 0 {
-		text := safe(label)
-		width := uv.NewStyledString(text).UnicodeWidth()
-		if width > w {
-			runes := []rune(text)
-			lo, hi := 0, len(runes)
-			for lo < hi {
-				mid := (lo + hi + 1) / 2
-				if uv.NewStyledString(string(runes[:mid])).UnicodeWidth() <= w-1 {
-					lo = mid
-				} else {
-					hi = mid - 1
-				}
-			}
-			text = string(runes[:lo]) + "…"
-			width = uv.NewStyledString(text).UnicodeWidth()
-		}
-		return color + text + strings.Repeat(" ", max(0, w-width)) + "\x1b[0m"
-	}
-	var b strings.Builder
-	b.WriteString(color)
-	for _, r := range label {
-		if w <= 0 {
-			break
-		}
-		if r < 32 || r > 126 {
-			r = '?'
-		}
-		b.WriteRune(r)
-		w--
-	}
-	b.WriteString(strings.Repeat(" ", w))
-	b.WriteString("\x1b[0m")
-	return b.String()
+	return color + uv.Fit(safe(label), w) + "\x1b[0m"
 }
 func renderLine(p *pane, y, width int) string {
 	var b strings.Builder

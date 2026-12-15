@@ -1,5 +1,11 @@
 # Kiểm thử Roy Terminal độc lập, không cài Herdr
 
+> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
+>
+> **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
+
+> Kết quả, số đo của 0.3 nếu có bên dưới chỉ là mốc cũ, không áp dụng cho nhánh zero preview. CI không phát hành công khai; chỉ giữ gói thử một ngày khi push nhánh preview/zero-deps hoặc chạy thủ công.
+
 ## Chạy trên Linux
 
 Dùng máy/tài khoản test tách biệt, **không chạy với sudo**. Cần Python 3.11+,

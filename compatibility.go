@@ -18,7 +18,7 @@ import (
 var ipcABI = "4"
 var buildRevision = "local" // release builds set this to the verified checkout SHA
 
-const terminalBackend = "native-libs"
+const terminalBackend = "stdlib-preview"
 
 type buildInfo struct {
 	Version  string `json:"version"`

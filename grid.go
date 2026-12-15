@@ -1,6 +1,6 @@
 package main
 
-import uv "github.com/charmbracelet/ultraviolet"
+import uv "roy-terminal/internal/vt"
 
 type clippedCell struct {
 	x, y int
@@ -35,7 +35,7 @@ func (p *pane) resizeGrid(w, h int) {
 				pending = append(pending, c)
 				continue
 			}
-			p.emu.SetCell(c.x, c.y, &c.cell)
+			*p.emu.CellAt(c.x, c.y) = c.cell
 		}
 		clear(p.clipped[len(pending):])
 		p.clipped = pending

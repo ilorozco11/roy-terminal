@@ -1,16 +1,20 @@
 # Roy Terminal · Build, CI và dashboard
 
+> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
+>
+> **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
+
 Roy là chương trình Go chạy trực tiếp trên Windows x64 (ConPTY) hoặc Linux x64 (PTY). Không cần WSL, Node, tmux hay Herdr để chạy Roy. Claude Code, Codex và OpenSSH là CLI bên ngoài: cài riêng nếu cần. Bản Windows không phải trình giả lập Linux.
 
 ## Thay đổi 0.4.0
 
 - Session Hub trong TUI: đi đến từng ô, tìm nhanh, lọc trạng thái Claude và chọn dự án.
 - Kiểm tra lại trước khi nối phiên; yêu cầu trùng trả về ô có sẵn. Không đổi hợp đồng API v1.
-- Kịch bản kiểm thử bổ sung dùng hai CLI giả và PTY Linux. Không bổ sung thư viện; bản này vẫn dùng các module Go trong go.mod.
+- Kịch bản kiểm thử bổ sung dùng hai CLI giả và PTY Linux. Bản thử nghiệm thay các thư viện ngoài bằng mã xử lý PTY, VT và điều khiển terminal trong thư mục nội bộ. go.mod chỉ khai báo module Roy và phiên bản Go.
 
 ## Dùng bản đã biên dịch
 
-Giải nén và kiểm tra SHA-256 trước khi chạy. Với gói tải từ GitHub Actions, so sánh với tệp `roy.exe.sha256` hoặc `roy.sha256`. Checksum kiểm tra lỗi truyền tệp, không phải chữ ký xác minh nhà phát hành.
+Giải nén và kiểm tra SHA-256 trước khi chạy. Với gói thử nghiệm, so sánh với tệp `roy.exe.sha256` hoặc `roy.sha256`. Checksum kiểm tra lỗi truyền tệp, không phải chữ ký xác minh nhà phát hành.
 
 ```powershell
 # Windows x64, PowerShell
@@ -21,7 +25,7 @@ Get-FileHash .\roy.exe -Algorithm SHA256
 ```
 
 ```sh
-# Linux x64. GitHub Actions có thể không giữ quyền thực thi khi giải nén.
+# Linux x64. Kiểm tra quyền thực thi sau khi giải nén.
 sha256sum -c roy.sha256
 chmod +x roy
 ./roy --version
@@ -58,41 +62,61 @@ with client.open(req, timeout=8) as response:
     print(json.load(response)['total'])
 ```
 
-## Build từ mã nguồn
 
-Cài đúng phiên bản Go ghi ở `go.mod`. Chạy từ thư mục gốc. Các lệnh dưới đây dùng Go nguyên bản của hệ điều hành đích; lần đầu cần mạng để tải module. Python 3.11+ chỉ cần cho smoke test. Không cần truy cập tài khoản Claude/Codex.
+## Build ngoại tuyến từ mã nguồn
+
+Dùng Go 1.27.5 đúng kiến trúc. Python 3.11+ chỉ cần cho kiểm thử tự động. Không cần tải module ngoài. Trên Linux x64:
 
 ```sh
-go mod download
-go mod verify
-go run scripts/notices.go -check
-go vet -buildvcs=false -mod=readonly ./...
-go test -buildvcs=false -mod=readonly -count=1 -timeout=90s ./...
+export GOWORK=off GOTOOLCHAIN=local GOPROXY=off CGO_ENABLED=0
+go mod tidy -diff
+go list -m all
+go run -mod=readonly scripts/notices.go -check
+go vet -mod=readonly ./...
+go test -mod=readonly -count=1 -timeout=120s ./...
+mkdir -p dist
+go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o dist/roy .
+go version -m dist/roy
+python3 -B scripts/smoke.py ./dist/roy
+python3 -B tests/verify_native.py ./dist/roy
+python3 -B tests/verify_restore.py ./dist/roy  # gồm cả verify_claude_picker.py
 ```
+
+Trên Windows x64, trong PowerShell:
 
 ```powershell
-# Windows x64
-$env:CGO_ENABLED = "0"
+$env:GOWORK="off"; $env:GOTOOLCHAIN="local"; $env:GOPROXY="off"; $env:CGO_ENABLED="0"
+go mod tidy -diff
+go list -m all
+go run -mod=readonly scripts/notices.go -check
+go vet -mod=readonly ./...
+go test -mod=readonly -count=1 -timeout=120s ./...
 New-Item -ItemType Directory -Force dist | Out-Null
 go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o dist/roy.exe .
-python scripts/smoke.py dist/roy.exe
+go version -m dist/roy.exe
+python -B scripts/smoke.py dist/roy.exe
 ```
 
-```sh
-# Linux x64
+Kỳ vọng `go list -m all` chỉ có roy-terminal; `go version -m` không có dòng dep. CI kiểm tra trên Linux và Windows. Với push vào nhánh preview/zero-deps hoặc chạy thủ công, tải artifact chưa ký trong 1 ngày. PR chỉ kiểm tra, không tải artifact, không phát hành công khai. Việc cài toolchain và GitHub Actions có thể cần mạng; mã Go tự biên dịch ngoại tuyến khi đã có compiler. Không tự suy ra CI đã chạy từ việc có file workflow.
+
+## Gói preview có thể tái lập
+
+Trong Actions, chọn lần chạy thành công trên đúng commit, tải artifact theo hệ điều hành và giải nén lớp ZIP ngoài. Xác minh SHA-256 của ZIP bên trong với tệp cùng tên đuôi `.sha256`. Giải nén ZIP này vào thư mục mới, đối chiếu `build-info.json` và `roy build-info`: revision phải trùng SHA 40 ký tự của checkout, backend là `stdlib-preview`, IPC là `4`. Gói **chưa ký** (`signed: false`); checksum không thay thế xác minh nguồn tải. `--version` vẫn chỉ in phiên bản để tương thích với công cụ cũ.
+
+Tái lập từ **checkout Git sạch, đúng commit**, Go như go.mod và Python 3.13. Giữ các biến build ngoại tuyến ở trên. Dùng shell bash trên Linux x64 hoặc Git Bash trên Windows x64:
+
+```bash
+export GITHUB_SHA="$(git rev-parse HEAD)"
+exe=roy; if [ "$(go env GOOS)" = windows ]; then exe=roy.exe; fi
 mkdir -p dist
-CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o dist/roy .
-python3 scripts/smoke.py ./dist/roy
-python3 tests/verify_native.py ./dist/roy
-python3 tests/verify_restore.py ./dist/roy
+go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w -X main.buildRevision=$GITHUB_SHA" -o "dist/$exe" .
+python -B tests/verify_package.py
+python -B scripts/package_preview.py "dist/$exe"
+(cd dist/packages && sha256sum --check *.sha256)
 ```
 
-Thay đổi module thì chạy `go mod tidy`, `go run scripts/notices.go`, xem lại diff và phân phối kèm `THIRD_PARTY_NOTICES.txt`. Tiện ích này duyệt hợp của hai cây phụ thuộc runtime Linux và Windows; không tự kiểm tra chính sách giấy phép cho từng dự án.
+CI so sánh hai lần build và kiểm thử lại binary trích từ gói. ZIP bên trong dùng thứ tự, quyền và mốc thời gian cố định, không nén; lớp lưu trữ của Actions có nén và không thuộc checksum này. Build trực tiếp không truyền revision sẽ ghi `local`, không phải artifact của CI.
 
-## GitHub Actions
+## Giới hạn
 
-`.github/workflows/ci.yml` chạy kiểm tra trên Ubuntu và Windows khi push nhánh, mở/cập nhật PR hoặc chạy thủ công. Mỗi hệ điều hành tự biên dịch executable và chạy kiểm thử PTY bằng tiến trình con thật: kiểm tra thiết bị terminal, nhập, đổi kích thước, thoát và lọc mã API. Smoke test kiểm tra CLI và API trên HOME tạm. Linux chạy thêm các bài kiểm thử đầu cuối trong `tests/verify_native.py` và `tests/verify_restore.py`. Bài thứ hai gọi luôn bộ Session Hub; có thể chạy riêng bằng `python3 tests/verify_claude_picker.py ./dist/roy`.
-
-Artifact ZIP Windows và tar.gz Linux được giữ 2 ngày cho push nhánh mặc định, chạy thủ công hoặc tag phiên bản được bảo vệ. Kiểm tra tệp .sha256 cạnh gói trước khi giải nén. CI thông thường chỉ có quyền đọc nội dung. Riêng bước tạo bản nháp cần quyền ghi sau khi kiểm tra tag được bảo vệ dạng `vX.Y.Z` khớp phiên bản binary, commit đã vào nhánh mặc định, cả hai job native thành công và tên, checksum hai gói đúng. Cấu hình môi trường `release` với reviewer bắt buộc trong GitHub nếu cần duyệt trước khi tạo bản nháp. Không tự công bố, ký số hay triển khai.
-
-Tạo được PE x64 từ Linux không chứng minh đã chạy trên Windows. Kiểm tra IME, giao diện, phím tắt và CLI đăng nhập thật trên máy đích theo `tests/ACCEPTANCE-NATIVE.md` (hoặc `ACCEPTANCE-NATIVE.md` trong gói).
+Tách client chỉ giữ tiến trình nếu daemon vẫn còn. Khôi phục bố cục mở shell mới. API v1 chỉ đọc metadata các pane Roy, không phải toàn bộ phiên nhà cung cấp. VT nội bộ ưu tiên thao tác CLI và không phải triển khai trọn chuẩn xterm hoặc quy tắc phân đoạn Unicode; cần thử các ký tự đặc biệt, phím và ứng dụng toàn màn hình thực tế. Không dùng benchmark cũ để kết luận về bản mới.
