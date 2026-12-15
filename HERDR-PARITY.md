@@ -1,10 +1,10 @@
 # Roy Terminal 0.4 và Herdr: dùng được đến đâu?
 
-> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Bản Windows được biên dịch chéo và chưa ký; chưa xác nhận phiên tương tác Windows, IME hay tài khoản agent thật.
+> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
 
-> Kết quả, số đo của 0.3 nếu có bên dưới chỉ là mốc cũ, không áp dụng cho nhánh zero preview. CI bản này không xuất bản hay tải lên artifact.
+> Kết quả, số đo của 0.3 nếu có bên dưới chỉ là mốc cũ, không áp dụng cho nhánh zero preview. CI không phát hành công khai; chỉ giữ gói thử một ngày khi push nhánh preview/zero-deps hoặc chạy thủ công.
 
 So sánh với **[Herdr TUI](https://herdr.dev/tui/)**, không phải Herdr App, Herdr Core hay một dự án khác có tên gần giống. Roy có bộ quản lý terminal riêng viết bằng Go. Tài liệu này mô tả hành vi của mã nguồn 0.4, không phải cam kết tương thích giao thức, phím tắt hoặc tốc độ ngang Herdr.
 
@@ -60,7 +60,7 @@ Nếu `roy doctor` không thấy agent đã cài qua npm:
 
 ## Kiểm chứng trước khi phát hành
 
-Xem [BUILD.md](BUILD.md) để chạy lại CI tại máy và `tests/ACCEPTANCE-NATIVE.md` trong mã nguồn (tệp `ACCEPTANCE-NATIVE.md` trong gói) để nghiệm thu. Phân biệt **đã có bài kiểm thử** với **đã có kết quả đạt trên đúng bản build**:
+Xem [BUILD.md](BUILD.md) để chạy lại CI tại máy và `tests/ACCEPTANCE-NATIVE.md` trong mã nguồn hoặc gói thử để nghiệm thu. Phân biệt **đã có bài kiểm thử** với **đã có kết quả đạt trên đúng bản build**:
 
 1. Workflow có job Linux và Windows x64: kiểm tra phụ thuộc, Go vet/test, tiến trình con thật trong PTY, build và smoke CLI/API với thư mục người dùng tạm. Linux có thêm kịch bản TUI, tách/nối và khôi phục. Không suy ra trạng thái CI từ việc thấy tệp workflow hoặc tệp EXE.
 2. Trên Windows không WSL, phải kiểm tra PowerShell, CMD, đường dẫn có dấu và khoảng trắng, Telex, Ctrl+C, paste dài, resize, đóng cửa sổ rồi nối lại. Xác nhận **PID và biến shell giữ nguyên** khi chỉ tách. Sau khi khởi động lại, chỉ kỳ vọng bố cục đã lưu và shell mới.

@@ -114,7 +114,7 @@ func (m *mux) refreshPicker(action *hubRow) {
 		h.snap = snap
 		if action != nil {
 			if err == nil && ctx.Err() == nil {
-				err = m.launch('c', "claude", action.cwd, action.command(), action.sid)
+				err = m.openClaudeTarget(snap, *action)
 				if err == nil {
 					m.closePicker()
 					return
@@ -137,7 +137,29 @@ func (m *mux) refreshPicker(action *hubRow) {
 
 func (s hubSnapshot) validate(r hubRow, base string) error {
 	denied := errors.New("session is no longer eligible")
-	if !s.available || (r.action != "attach" && r.action != "resume") || !s.trusted(r.cwd, base) || s.projects.alias(r.cwd) != r.project {
+	if !s.available {
+		return denied
+	}
+	if r.action == "focus" {
+		// Managed panes are already open, but the user must not be moved
+		// to another conversation if a live identity changed since display.
+		found := false
+		for _, x := range s.sessions {
+			if (r.sid == "" || x.sid != r.sid) && (r.id == "" || x.id != r.id) {
+				continue
+			}
+			if found || x.pid != r.pid || x.cwd != r.cwd || x.id != r.id || x.sid != r.sid ||
+				!(x.provider == "interactive" && x.sid != "" || x.provider == "background" && x.action == "attach") {
+				return denied
+			}
+			found = true
+		}
+		if found {
+			return nil
+		}
+		return denied
+	}
+	if (r.action != "attach" && r.action != "resume") || !s.trusted(r.cwd, base) || s.projects.alias(r.cwd) != r.project {
 		return denied
 	}
 	for _, live := range s.sessions {
@@ -159,37 +181,8 @@ func (r hubRow) command() []string {
 	return []string{"--resume", r.sid}
 }
 
-// A live process is stronger proof than its previous conversation's
-// filename or launch UUID, e.g. after /resume switches from A to B.
-func pickIdentity(p *pane, sessions []sessionLine, consumed []bool) int {
-	best, score := -1, 0
-	for i, x := range sessions {
-		if consumed[i] || x.cwd != p.cwd && x.provider != "history" {
-			continue
-		}
-		rank := 0
-		switch {
-		case x.provider == "interactive" && x.pid > 0 && p.cmd != nil && p.cmd.Process != nil && p.cmd.Process.Pid == x.pid:
-			rank = 3
-		case x.sid != "" && x.sid == p.nativeID, x.id != "" && x.id == p.shortID && (x.sid == "" || p.nativeID == ""):
-			rank = 2
-			if x.provider == "history" {
-				rank = 1
-			}
-		default:
-			continue
-		}
-		if rank > score {
-			best, score = i, rank
-		} else if rank == score {
-			best = -1
-		}
-	}
-	return best
-}
-
 func (m *mux) managedRows(s hubSnapshot, aliases map[string]string) []hubRow {
-	var rows []hubRow
+	var rows, exited []hubRow
 	consumed := make([]bool, len(s.sessions))
 	// A previously unidentified attached job can acquire a sessionId. A
 	// direct interactive Claude can also change conversation via /resume.
@@ -199,21 +192,23 @@ func (m *mux) managedRows(s hubSnapshot, aliases map[string]string) []hubRow {
 			for _, p := range t.root.panes() {
 				r := hubRow{key: "pane:" + p.id, pane: p.id, source: w.id + "/" + t.id + "/" + p.id,
 					sessionLine: sessionLine{provider: p.provider, status: p.status(), cwd: p.cwd, action: "focus", sid: p.nativeID, id: p.shortID}}
-				if p.provider == "claude" && !p.closed.Load() {
-					match := pickIdentity(p, s.sessions, consumed)
-					if match >= 0 {
-						x := s.sessions[match]
-						consumed[match] = true
-						if x.provider != "history" && s.available {
-							r.status, r.reason = x.status, x.reason
-							if x.sid != "" {
-								r.sid = x.sid
-								p.nativeID = x.sid
-							}
-							if x.id != "" {
-								r.id = x.id
-								p.shortID = x.id
-							}
+				if p.closed.Load() {
+					// Keep the old screen accessible without shadowing a live or
+					// resumable conversation when searching its UUID.
+					exited = append(exited, r)
+					continue
+				}
+				if p.provider == "claude" {
+					// Never advertise stale IDs as evidence of live ownership.
+					// Focusing by pane ID still works offline.
+					r.sid, r.id = "", ""
+					if i := s.identity(p); i >= 0 && !consumed[i] {
+						x := s.sessions[i]
+						consumed[i] = true
+						r.status, r.reason, r.pid = x.status, x.reason, x.pid
+						r.sid, r.id = x.sid, x.id
+						if x.sid != "" {
+							p.nativeID = x.sid
 						}
 					}
 				}
@@ -231,7 +226,7 @@ func (m *mux) managedRows(s hubSnapshot, aliases map[string]string) []hubRow {
 		k := fmt.Sprintf("%s/%s/%s/%d/%s", x.provider, x.id, x.sid, x.pid, x.cwd)
 		rows = append(rows, hubRow{key: k, source: x.provider, sessionLine: x})
 	}
-	return rows
+	return append(rows, exited...)
 }
 
 func (h *picker) selection() (hubRow, bool) {

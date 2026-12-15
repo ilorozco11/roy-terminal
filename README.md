@@ -1,10 +1,10 @@
 # Roy Terminal 0.4.0 · Session Hub · Zero preview
 
-> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Bản Windows được biên dịch chéo và chưa ký; chưa xác nhận phiên tương tác Windows, IME hay tài khoản agent thật.
+> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
 
-**Bắt đầu:** mở Roy bằng `roy tui`, nhấn **Ctrl+B**, nhả rồi nhấn **g**. Dùng **/** tìm, **↑/↓** chọn, **Enter** mở và **Esc** đóng. Session Hub gom pane của Roy và metadata các phiên Claude cục bộ đủ điều kiện. Không chiếm terminal Claude bên ngoài, không đọc nội dung hội thoại để suy đoán. Không tự liệt kê lịch sử Codex bên ngoài.
+**Bắt đầu:** Mở Roy bằng `roy.exe` trên Windows hoặc `./roy` trên Linux, nhấn **Ctrl+B**, nhả rồi nhấn **g**. Dùng **/** tìm, **↑/↓** chọn, **Enter** mở và **Esc** đóng. Session Hub gom pane của Roy và metadata các phiên Claude cục bộ đủ điều kiện. Không chiếm terminal Claude bên ngoài, không đọc nội dung hội thoại để suy đoán. Không tự liệt kê lịch sử Codex bên ngoài.
 
 Mở Claude Code, Codex, shell và SSH trong cùng một cửa sổ terminal. Chia màn hình để theo dõi nhiều việc, tách giao diện khi cần rời máy rồi quay lại đúng ô. **Windows chạy ConPTY, Linux chạy PTY riêng.** Không cần WSL, tmux hay Herdr.
 
@@ -28,7 +28,7 @@ Roy là trình quản lý terminal trên máy của bạn. Roy không cài mô h
 
 Hub chỉ dò Claude khi đang mở. Roy kiểm tra lại ID, PID, dự án và quyền tiếp tục trước khi nối hay mở lại. Khi không lấy được thông tin đáng tin cậy, các ô Roy vẫn chuyển được bằng **focus**. Mỗi lần dò đọc tối đa 8.192 mục trong thư mục lịch sử, nhận tối đa 4 MiB và 4.096 dòng phiên từ CLI. Khi thấy **history partial**, dùng `roy list` để tra cứu đầy đủ hơn. Mã phiên và đường dẫn xuất hiện tại máy, không được đưa vào API.
 
-> **Nâng cấp từ 0.3:** thay tệp chạy không thay được daemon cũ. Lưu việc, ghi lại các ID cần tiếp tục và chỉ đóng hết ô cũ khi an toàn. Sau khi daemon cũ đã dừng, chạy bản 0.4. Không dùng lệnh dừng nếu vẫn cần giữ tiến trình.
+> **Nâng cấp từ 0.3 hoặc bản preview cũ:** client sẽ từ chối kết nối và không dừng daemon nếu không cùng giao thức, phiên bản hoặc backend. Dùng lại tệp chạy cũ để nối phiên. Thay tệp chạy không thay được daemon cũ. Lưu việc, ghi lại các ID cần tiếp tục và chỉ đóng hết ô cũ khi an toàn. Sau khi daemon cũ đã dừng, chạy bản 0.4. Không dùng lệnh dừng nếu vẫn cần giữ tiến trình.
 
 ## Chạy lần đầu
 
@@ -39,7 +39,7 @@ Dùng bản x64 đúng hệ điều hành, mở thư mục chứa tệp đã gi�
 ```powershell
 Get-FileHash .\roy.exe -Algorithm SHA256
 .\roy.exe doctor
-.\roy.exe tui
+.\roy.exe
 ```
 
 **Linux, terminal tương tác:**
@@ -48,12 +48,16 @@ Get-FileHash .\roy.exe -Algorithm SHA256
 sha256sum ./roy
 chmod +x ./roy
 ./roy doctor
-./roy tui
+./roy
 ```
 
-Có thể dùng shell ngay, kể cả khi `doctor` báo `claude` hoặc `codex` là `not detected`. Để mở agent, cài và đăng nhập CLI tương ứng trên chính máy đó. `doctor` chỉ kiểm tra có tìm được chương trình, không kiểm tra đăng nhập, phiên bản hay hạn mức.
+Có thể dùng shell ngay, kể cả khi `doctor` báo `claude` hoặc `codex` là `not detected`. Để mở agent, cài và đăng nhập CLI tương ứng trên chính máy đó. `doctor` kiểm tra riêng client và daemon, không chạy agent và không kiểm tra đăng nhập hay hạn mức. Nếu hai bên khác nhau, ô mới dùng môi trường daemon. `roy build-info` in JSON gồm phiên bản, backend, giao thức IPC, revision và nền tảng.
 
 Phần dưới viết ngắn là `roy`. Nếu chưa đưa vào PATH, thay bằng `.\roy.exe` hoặc `./roy` khi đang ở thư mục chứa tệp; từ nơi khác, dùng đường dẫn tuyệt đối.
+
+Chỉ cần chạy `roy` để mở giao diện. Lệnh `roy tui` cũ vẫn dùng được.
+
+Khi dán đoạn dài, Roy chờ ứng dụng đọc tiếp nếu hàng đợi đầy. Nếu hiện **Input stalled**, có thể ứng dụng mới nhận một phần. Nhấn **Ctrl+B** rồi **q**, mở lại Roy và kiểm tra ô đang nhập trước khi tiếp tục. Đừng dán lại toàn bộ khi chưa kiểm tra.
 
 ### Thử trong một phút
 

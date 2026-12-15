@@ -257,6 +257,8 @@ def eligible_case(t):
     attached, apid = open_agent(t, "agent-123", t.trusted, ["attach", "agent-123"])
     show(t, HISTORY[:8], "resume")
     resumed, rpid = open_agent(t, HISTORY[:8], t.trusted, ["--resume", HISTORY])
+    snapshot(t, [background(t), dict(kind="interactive", status="idle",
+                                    cwd=str(t.trusted), pid=rpid, sessionId=HISTORY)])
     before = launched(t)
     check(len(before) == 2 and apid != rpid, "expected two distinct Claude processes")
     show(t, "agent-123")
@@ -374,15 +376,113 @@ def cancellation_case(t):
     print("PASS: cancel pending attach and reopen hub without detaching")
 
 
+def reopen(t, *args):
+    if t.ui.proc.poll() is None:
+        t.ui.key(b"q")
+        check(t.ui.proc.wait(timeout=3) == 0, "detach failed")
+    t.ui = Tty([t.binary, *args], t.project, t.env)
+    t.clients.append(t.ui)
+
+
+def cli_identity_case(t):
+    # No-argument entrypoint and no picker refresh before reopening A.
+    reopen(t)
+    wait_ui(t, lambda s: "READY-" in s, "no-argument entrypoint failed")
+    t.ui.key(b"a")
+    t.wait_count(2)
+    _, old_pid, cwd, args = launched(t)[0]
+    old = args[1]
+    (t.root / ".claude" / "projects" / "synthetic" / (old + ".jsonl")).write_text(SECRET)
+    cli(t, "bind", old, "demo")
+    changed = dict(kind="interactive", pid=old_pid, cwd=cwd, status="idle", sessionId=FORE)
+    snapshot(t, [changed])
+    check("resume" in cli(t, "list", old), "old conversation not resumable")
+    reopen(t, "resume", old)
+    t.wait_count(3)
+    _, new_pid, new_cwd, argv = launched(t)[-1]
+    check(new_pid != old_pid and new_cwd == cwd and argv == ["--resume", old],
+          "CLI focused a stale owner instead of resuming A")
+    check(t.mark("resume-a")[0] == new_pid, "B received input for A")
+
+    live = dict(changed, pid=new_pid, sessionId=old)
+    snapshot(t, [changed, live])
+    relaunch(t, ["resume", FORE], "P2", old_pid)
+    relaunch(t, ["resume", old], "P3", new_pid)
+
+    # This snapshot cannot prove A is still at P3. Never focus the stale
+    # UUID nor start a duplicate. Existing panes remain available by ID.
+    snapshot(t, [changed])
+    reopen(t, "resume", old)
+    check(t.ui.proc.wait(timeout=5) != 0, "accepted stale UUID without live PID")
+    check("cannot be verified" in plain(t.ui.drain(.15)), "missing identity error")
+    check(len(launched(t)) == 2, "missing evidence launched duplicate A")
+    # The client can have a different CLI environment than the daemon.
+    # Neither an unavailable daemon snapshot nor a conflicting live record
+    # may be overridden by the client's seemingly valid interactive row.
+    client = t.root / "client-claude"
+    client.write_text(AGENT.replace('home / "snapshot"', 'home / "client-snapshot"'))
+    client.chmod(0o700)
+    (t.root / "client-snapshot").write_text(json.dumps([changed, live]))
+    t.env["ROY_CLAUDE_BIN"] = str(client)
+    for daemon_rows in ("offline", [changed, dict(live, sessionId=OUTSIDE)],
+                        [changed, live, dict(live, sessionId=OUTSIDE)]):
+        snapshot(t, daemon_rows)
+        reopen(t, "resume", old)
+        check(t.ui.proc.wait(timeout=5) != 0, "client overrode conflicting daemon evidence")
+        check("cannot be verified" in plain(t.ui.drain(.15)), "missing daemon recheck error")
+        check(len(launched(t)) == 2, "daemon discrepancy spawned a provider")
+    t.env["ROY_CLAUDE_BIN"] = str(t.root / "claude")
+    snapshot(t, [changed, live])
+    reopen(t, "focus", "P1")
+    wait_ui(t, lambda s: "READY-" in s, "could not reattach")
+    show(t, old)
+    search(t, old)
+    snapshot(t, [changed, dict(live, sessionId=OUTSIDE)])
+    t.ui.send(b"\r")
+    wait_ui(t, lambda s: "Session changed" in s or "Selection changed" in s, "stale focus was not revalidated")
+    check(active(t, 3) == "P1", "stale picker selection focused another conversation")
+    t.ui.send(b"\x1b")
+    wait_ui(t, lambda s: "READY-" in s, "could not close picker")
+    print("PASS: CLI and picker recheck exact interactive PID across in-process /resume")
+
+
+def consistency_case(t):
+    snapshot(t, [background(t, cwd=str(t.other))])
+    check("observe" in cli(t, "list", "agent-123"), "untrusted CLI advertised attach")
+    cli(t, "add", "beta", str(t.trusted))
+    show(t, "agent-123")
+    t.ui.send(b"C")
+    wait_ui(t, lambda s: "beta" in s, "second alias not visible")
+    search(t, "beta")
+    t.ui.send(b"\r")
+    t.wait_count(2)
+    _, pid, cwd, args = launched(t)[0]
+    check(cwd == str(t.trusted), "second alias launched in wrong directory")
+    sid = args[1]
+    (t.root / ".claude" / "projects" / "synthetic" / (sid + ".jsonl")).write_text(SECRET)
+    cli(t, "bind", sid, "beta")
+    t.ui.line("quit")
+    wait_ui(t, lambda s: "exited" in s, "pane did not exit")
+    snapshot(t, [])
+    show(t, "exited", "resume", sid)
+    _, new_pid = open_agent(t, sid, t.trusted, ["--resume", sid])
+    check(new_pid != pid, "exited pane shadowed resume")
+    print("PASS: trustworthy CLI actions, duplicate project aliases and resume before dead pane")
+
+
 def run(binary):
-    for case in ("focus", "eligible", "project", "refresh", "identity", "cancellation",
+    for case in ("cli-identity", "consistency", "focus", "eligible", "project", "refresh", "identity", "cancellation",
                  "external", "untrusted", "unidentified", "stale", "pid-change", "cwd-change",
                  "ambiguous", "symlink", "unavailable", "bad-json"):
         t = Trial(binary)
         try:
             fixture(t)
             t.attach()
-            if case == "focus":
+            if case == "cli-identity":
+                cli_identity_case(t)
+            elif case == "consistency":
+                consistency_case(t)
+            elif case == "focus":
                 focus_case(t)
             elif case == "project":
                 project_case(t)

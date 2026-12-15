@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"slices"
@@ -35,7 +34,10 @@ type mux struct {
 	attached, closing                   bool
 	dirty                               chan struct{}
 	prefix, help                        bool
+	paste                               pasteState
+	inputHalted                         bool
 	offset                              int
+	frozen                              []string
 	note                                string
 	screen                              *frame
 	picker                              *picker
@@ -140,7 +142,7 @@ func (m *mux) tiles() []tile {
 	return []tile{{box, t.focus}}
 }
 func (m *mux) reflow() {
-	m.offset = 0
+	m.offset, m.frozen = 0, nil
 	for _, v := range m.tiles() {
 		v.p.resize(v.w, v.h-1)
 	}
@@ -260,7 +262,7 @@ func (m *mux) hotkey(key byte) bool {
 	case 'q', 'Q', 'd':
 		return true
 	case 2:
-		m.message(p.send([]byte{2}))
+		m.message(m.sendKeys(p, []byte{2}))
 		return false
 	case 'g':
 		m.openPicker()
@@ -310,13 +312,26 @@ func (m *mux) hotkey(key byte) bool {
 		t.root.grow(p, -10)
 	case '[', ']':
 		p.mu.Lock()
-		n := p.emu.ScrollbackLen()
+		h := p.emu.Height()
+		if key == '[' && m.frozen == nil && p.emu.ScrollbackLen() > 0 {
+			// Freeze at most one pane's bounded history and viewport so ongoing
+			// child output cannot move the lines under the reader.
+			n := p.emu.ScrollbackLen()
+			m.frozen = make([]string, n+h)
+			for i := range m.frozen {
+				m.frozen[i] = renderLine(p, i-n, p.emu.Width())
+			}
+		}
+		n := len(m.frozen) - h
 		p.mu.Unlock()
 		step := max(1, (m.height-4)/2)
 		if key == ']' {
 			step = -step
 		}
 		m.offset = max(0, min(n, m.offset+step))
+		if m.offset == 0 {
+			m.frozen = nil
+		}
 		m.screen = nil
 		m.notify()
 		return false
@@ -330,8 +345,21 @@ func (m *mux) hotkey(key byte) bool {
 	m.reflow()
 	return false
 }
+
+// input runs in the sole client loop with m.mu held.
 func (m *mux) input(data []byte) bool {
 	for len(data) > 0 {
+		if m.inputHalted {
+			// After an explicit stall do not deliver a suffix to a partial command.
+			// Reattach to inspect the child before sending any more input.
+			for _, ch := range data {
+				if m.prefix && ch == 'q' {
+					return true
+				}
+				m.prefix = ch == 2
+			}
+			return false
+		}
 		if m.picker != nil {
 			return m.pickerInput(data)
 		}
@@ -349,20 +377,21 @@ func (m *mux) input(data []byte) bool {
 			data = data[1:]
 			continue
 		}
-		idx := bytes.IndexByte(data, 2)
+		idx := m.paste.prefixIndex(data)
 		ordinary := data
 		if idx >= 0 {
 			ordinary = data[:idx]
 		}
 		if len(ordinary) > 0 {
 			if m.offset != 0 || m.note != "" {
-				m.offset = 0
+				m.offset, m.frozen = 0, nil
 				m.note = ""
 				m.screen = nil
 				m.notify()
 			}
-			if err := m.current().focus.send(ordinary); err != nil {
+			if err := m.sendKeys(m.current().focus, ordinary); err != nil {
 				m.message(err)
+				return false
 			}
 		}
 		if idx < 0 {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -31,7 +30,8 @@ const usage = "Roy Terminal " + version + `
   roy status             Show managed pane metadata, no transcript
   roy serve [PORT]       Loopback read-only dashboard / API
   roy stop               Close all managed panes and stop the daemon
-  roy doctor             Check native tool discovery
+  roy doctor             Compare client and daemon tool discovery
+  roy build-info         Show version, backend, IPC and build revision as JSON
 
 Ctrl+B then g for Session Hub, ? for help, q to detach. Separate Herdr and WSL not required.
 `
@@ -60,18 +60,15 @@ func runRoy(args []string) error {
 	case "serve":
 		return serveAPI(args[1:], snapshot)
 	case "doctor":
-		fmt.Printf("Roy Terminal %s %s/%s\n", version, runtime.GOOS, runtime.GOARCH)
-		for _, t := range []string{"shell", "claude", "codex", "ssh"} {
-			_, _, e := commandSpec(t, nil)
-			state := "available"
-			if e != nil {
-				state = "not detected"
-			}
-			fmt.Println(t+":", state)
-		}
+		doctor(os.Stdout)
 		return nil
+	case "build-info":
+		return json.NewEncoder(os.Stdout).Encode(currentBuild())
 	case "status":
 		rows, e := snapshot()
+		if errors.Is(e, errDaemonMismatch) {
+			return e
+		}
 		if e != nil {
 			return errors.New("no reachable session; use roy tui")
 		}
@@ -175,7 +172,7 @@ func attachClient(req request) error {
 	}
 	_ = c.SetReadDeadline(time.Time{})
 	fmt.Print("\x1b[?1049h\x1b[?25l\x1b[?7l")
-	defer fmt.Print("\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
+	defer fmt.Print(resetInputModes + "\x1b[0m\x1b[?7h\x1b[?25h\x1b[?1049l")
 	if _, e = os.Stdout.Write(buf[:n]); e != nil {
 		return e
 	}

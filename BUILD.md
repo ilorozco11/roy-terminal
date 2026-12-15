@@ -1,6 +1,6 @@
 # Roy Terminal · Build, CI và dashboard
 
-> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Bản Windows được biên dịch chéo và chưa ký; chưa xác nhận phiên tương tác Windows, IME hay tài khoản agent thật.
+> **0.4.0 · Zero preview, bản thử nghiệm riêng.** Không dùng module Go ngoài thư viện chuẩn. Cần Windows x64 có ConPTY hoặc Linux x64 có PTY. Claude Code, Codex và SSH cài riêng nếu dùng. Gói Windows từ CI chưa ký. Bài kiểm thử tự động ConPTY không thay thế kiểm tra tương tác Windows Terminal, IME và tài khoản agent thật.
 >
 > **Trước khi thử:** dùng tài khoản máy riêng hoặc bảo đảm không còn daemon Roy cũ. Không dùng 'roy stop' khi còn tác vụ chưa lưu. Không giải nén chồng lên bản đang dùng. Bản này dùng chung thư mục trạng thái Roy, không tự nâng cấp daemon đang chạy.
 
@@ -97,7 +97,25 @@ go version -m dist/roy.exe
 python -B scripts/smoke.py dist/roy.exe
 ```
 
-Kỳ vọng `go list -m all` chỉ có roy-terminal; `go version -m` không có dòng dep. CI trong bản thử nghiệm chỉ kiểm tra trên runner Linux và Windows, không tự tạo release hay tải gói lên. Việc cài toolchain và GitHub Actions có thể cần mạng; mã Go tự biên dịch ngoại tuyến khi đã có compiler. Không tự suy ra CI đã chạy từ việc có file workflow.
+Kỳ vọng `go list -m all` chỉ có roy-terminal; `go version -m` không có dòng dep. CI kiểm tra trên Linux và Windows. Với push vào nhánh preview/zero-deps hoặc chạy thủ công, tải artifact chưa ký trong 1 ngày. PR chỉ kiểm tra, không tải artifact, không phát hành công khai. Việc cài toolchain và GitHub Actions có thể cần mạng; mã Go tự biên dịch ngoại tuyến khi đã có compiler. Không tự suy ra CI đã chạy từ việc có file workflow.
+
+## Gói preview có thể tái lập
+
+Trong Actions, chọn lần chạy thành công trên đúng commit, tải artifact theo hệ điều hành và giải nén lớp ZIP ngoài. Xác minh SHA-256 của ZIP bên trong với tệp cùng tên đuôi `.sha256`. Giải nén ZIP này vào thư mục mới, đối chiếu `build-info.json` và `roy build-info`: revision phải trùng SHA 40 ký tự của checkout, backend là `stdlib-preview`, IPC là `4`. Gói **chưa ký** (`signed: false`); checksum không thay thế xác minh nguồn tải. `--version` vẫn chỉ in phiên bản để tương thích với công cụ cũ.
+
+Tái lập từ **checkout Git sạch, đúng commit**, Go như go.mod và Python 3.13. Giữ các biến build ngoại tuyến ở trên. Dùng shell bash trên Linux x64 hoặc Git Bash trên Windows x64:
+
+```bash
+export GITHUB_SHA="$(git rev-parse HEAD)"
+exe=roy; if [ "$(go env GOOS)" = windows ]; then exe=roy.exe; fi
+mkdir -p dist
+go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w -X main.buildRevision=$GITHUB_SHA" -o "dist/$exe" .
+python -B tests/verify_package.py
+python -B scripts/package_preview.py "dist/$exe"
+(cd dist/packages && sha256sum --check *.sha256)
+```
+
+CI so sánh hai lần build và kiểm thử lại binary trích từ gói. ZIP bên trong dùng thứ tự, quyền và mốc thời gian cố định, không nén; lớp lưu trữ của Actions có nén và không thuộc checksum này. Build trực tiếp không truyền revision sẽ ghi `local`, không phải artifact của CI.
 
 ## Giới hạn
 

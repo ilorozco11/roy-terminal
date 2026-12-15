@@ -88,6 +88,7 @@ func (e *Emulator) newScreen() *screen {
 	}
 	return s
 }
+func (e *Emulator) IsAltScreen() bool       { return e.screen != e.primary }
 func (e *Emulator) Width() int              { return e.w }
 func (e *Emulator) Height() int             { return e.h }
 func (e *Emulator) CursorPosition() Point   { return e.Point }
