@@ -37,6 +37,7 @@ type mux struct {
 	paste                               pasteState
 	inputHalted                         bool
 	offset                              int
+	frozen                              []string
 	note                                string
 	screen                              *frame
 	picker                              *picker
@@ -141,7 +142,7 @@ func (m *mux) tiles() []tile {
 	return []tile{{box, t.focus}}
 }
 func (m *mux) reflow() {
-	m.offset = 0
+	m.offset, m.frozen = 0, nil
 	for _, v := range m.tiles() {
 		v.p.resize(v.w, v.h-1)
 	}
@@ -311,13 +312,26 @@ func (m *mux) hotkey(key byte) bool {
 		t.root.grow(p, -10)
 	case '[', ']':
 		p.mu.Lock()
-		n := p.emu.ScrollbackLen()
+		h := p.emu.Height()
+		if key == '[' && m.frozen == nil && p.emu.ScrollbackLen() > 0 {
+			// Freeze at most one pane's bounded history and viewport so ongoing
+			// child output cannot move the lines under the reader.
+			n := p.emu.ScrollbackLen()
+			m.frozen = make([]string, n+h)
+			for i := range m.frozen {
+				m.frozen[i] = renderLine(p, i-n, p.emu.Width())
+			}
+		}
+		n := len(m.frozen) - h
 		p.mu.Unlock()
 		step := max(1, (m.height-4)/2)
 		if key == ']' {
 			step = -step
 		}
 		m.offset = max(0, min(n, m.offset+step))
+		if m.offset == 0 {
+			m.frozen = nil
+		}
 		m.screen = nil
 		m.notify()
 		return false
@@ -370,7 +384,7 @@ func (m *mux) input(data []byte) bool {
 		}
 		if len(ordinary) > 0 {
 			if m.offset != 0 || m.note != "" {
-				m.offset = 0
+				m.offset, m.frozen = 0, nil
 				m.note = ""
 				m.screen = nil
 				m.notify()

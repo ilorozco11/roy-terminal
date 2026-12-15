@@ -180,10 +180,14 @@ func (m *mux) render() string {
 			p.mu.Lock()
 			offset := 0
 			if active {
-				offset = min(m.offset, p.emu.ScrollbackLen())
+				offset = min(m.offset, max(0, len(m.frozen)-(v.h-1)))
 			}
 			for y := 0; y < v.h-1; y++ {
-				put(v.x, v.y+1+y, renderLine(p, y-offset, v.w))
+				if offset > 0 {
+					put(v.x, v.y+1+y, m.frozen[len(m.frozen)-(v.h-1)-offset+y])
+				} else {
+					put(v.x, v.y+1+y, renderLine(p, y, v.w))
+				}
 			}
 			if active {
 				cursor = ""

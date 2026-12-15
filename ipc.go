@@ -378,6 +378,7 @@ func (s *daemon) handle(c net.Conn) {
 			m.mu.Lock()
 			m.closePicker()
 			m.attached = false
+			m.offset, m.frozen = 0, nil
 			m.screen = nil
 			empty := m.current() == nil
 			m.mu.Unlock()

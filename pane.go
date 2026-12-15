@@ -111,6 +111,7 @@ type pane struct {
 	mu                sync.Mutex // protects the emulator, including scrollback, never a network write
 	done              chan struct{}
 	input             chan []byte
+	clipped           []clippedCell
 	writeFailed       chan struct{}
 	modes             inputModes // protected by mu
 	stopOnce          sync.Once
@@ -181,6 +182,7 @@ func (p *pane) readOutput() {
 		n, err := p.pt.Read(buf)
 		if n > 0 {
 			p.mu.Lock()
+			p.clipped = nil // never restore stale cells over fresh PTY output
 			_, _ = p.emu.Write(buf[:n])
 			p.mu.Unlock()
 			p.lastOutput.Store(time.Now().UnixMilli())
@@ -253,7 +255,7 @@ func (p *pane) resize(w, h int) {
 		p.mu.Unlock()
 		return
 	}
-	p.emu.Resize(w, h)
+	p.resizeGrid(w, h)
 	p.version.Add(1)
 	p.mu.Unlock()
 	if !p.closed.Load() {
